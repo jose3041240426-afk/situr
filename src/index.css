@@ -40,7 +40,9 @@
   --color-gris-300: #c9d4e2;
   --color-gris-400: #a8b7c9;
   --color-gris-500: #5b6b80;
+  --color-gris-600: #4a5d73;
   --color-gris-700: #33475e;
+  --color-gris-800: #24364a;
   --color-gris-900: #14202f;
 
   /* --- Azul de acción --- */
@@ -52,6 +54,8 @@
   --color-azul-500: #1273ea;
   --color-azul-600: #0f66d4;
   --color-azul-700: #104a8c;
+  --color-azul-800: #0d3a6b;
+  --color-azul-900: #092648;
 
   /* --- Navy: superficies oscuras --- */
   --color-navy-600: #1963ce;
@@ -63,16 +67,22 @@
      El verde se oscureció para pasar AA con texto blanco: el de la
      referencia (#05a283) se quedaba en 3.23:1. */
   --color-verde-50: #e6f6f1;
+  --color-verde-100: #d3eee5;
   --color-verde-500: #047d66;
   --color-verde-600: #027c6b;
+  --color-verde-700: #0b5b43;
 
   --color-ambar-50: #fffbeb;
   --color-ambar-500: #b45309;
   --color-ambar-600: #92400e;
 
   --color-rojo-50: #fef2f2;
+  --color-rojo-100: #fee2e2;
+  --color-rojo-200: #fecaca;
   --color-rojo-500: #dc2626;
   --color-rojo-600: #991b1b;
+  --color-rojo-700: #7f1d1d;
+  --color-rojo-900: #450a0a;
 
   --color-morado-50: #f0ecfd;
   --color-morado-500: #7a58e2;
@@ -638,6 +648,46 @@
 @media print {
   .entrada-escalonada > * {
     animation: none;
+  }
+}
+
+/* Opciones de trámite en recepción — elevación suave al pasar el puntero. */
+.recepcion-tramite-opcion {
+  background: #fff;
+  border: 2px solid transparent;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    box-shadow 300ms ease,
+    transform 300ms ease;
+}
+
+.recepcion-tramite-opcion:hover:not(:disabled):not([aria-pressed='true']) {
+  background: rgba(236, 246, 255, 0.72);
+  border-color: #7db1f5;
+  box-shadow: 0 12px 28px rgba(18, 60, 124, 0.24);
+  transform: translateY(-2px);
+}
+
+.recepcion-tramite-opcion[aria-pressed='true'] {
+  box-shadow: 0 0 0 4px #dbeafe, 0 8px 24px rgba(0, 0, 0, 0.18);
+  transform: translateY(-2px);
+}
+
+.recepcion-tramite-opcion:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recepcion-tramite-opcion {
+    transition: none;
+  }
+
+  .recepcion-tramite-opcion:hover:not(:disabled),
+  .recepcion-tramite-opcion[aria-pressed='true'] {
+    transform: none;
   }
 }
 
@@ -1403,6 +1453,31 @@
   background-size: 220% 100%;
   background-repeat: no-repeat;
   animation: esqueleto-barrido 1.4s ease-in-out infinite;
+}
+
+.esqueleto-bloque-perfil {
+  background-color: var(--color-azul-100);
+}
+
+.perfil-borde-metalico {
+  border-color: #2874b8;
+  isolation: isolate;
+  position: relative;
+}
+
+.perfil-borde-metalico::after {
+  background: linear-gradient(135deg, #174f86 0%, #2874b8 24%, #3d82bd 46%, #1d5e9f 72%, #174f86 100%);
+  border: 3px solid transparent;
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
 }
 
 @keyframes esqueleto-barrido {
@@ -3030,6 +3105,36 @@ body {
   mask-image: var(--svg);
 }
 
+.fa--history {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  font-size: 18px;
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1536 1536'%3E%3Cpath fill='black' d='M1536 768q0 156-61 298t-164 245t-245 164t-298 61q-172 0-327-72.5T177 1259q-7-10-6.5-22.5t8.5-20.5l137-138q10-9 25-9q16 2 23 12q73 95 179 147t225 52q104 0 198.5-40.5T1130 1130t109.5-163.5T1280 768t-40.5-198.5T1130 406T966.5 296.5T768 256q-98 0-188 35.5T420 393l137 138q31 30 14 69q-17 40-59 40H64q-26 0-45-19T0 576V128q0-42 40-59q39-17 69 14l130 129Q346 111 483.5 55.5T768 0q156 0 298 61t245 164t164 245t61 298M896 480v448q0 14-9 23t-23 9H544q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h224V480q0-14 9-23t23-9h64q14 0 23 9t9 23'/%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.coolicons--ticket-fill-sharp {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  font-size: 18px;
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M13 19H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1a2 2 0 1 0 0-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h10Zm2 0V5h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1a2 2 0 1 0 0 4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1Z'/%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
 /* ===========================================================================
    Iconos de acción del turno (reloj "avisar" y "repetir llamada")
    ===========================================================================
@@ -4216,6 +4321,65 @@ button.boton-pildora {
   mask-size: 100% 100%;
 }
 
+.boxicons--edit-alt-filled {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M11 18h11v2H11zm2.29-13.71L11.5 6.08l4.41 4.41L17.7 8.7a.996.996 0 0 0 0-1.41l-3-3a.996.996 0 0 0-1.41 0m-3.2 3.21L2.3 15.29a1 1 0 0 0-.29.71v3c0 .55.45 1 1 1h3c.27 0 .52-.11.71-.29l7.79-7.79l-4.41-4.41Z'/%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.game-icons--rank-1,
+.game-icons--rank-2,
+.game-icons--rank-3 {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.game-icons--rank-1 {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='black' d='M255 471L91.7 387V41h328.6v346zm-147.3-93.74L255 453l149.3-75.76V57H107.7zm146.56-33.1l-94.66-48.69v50l94.54 48.62l98.27-49.89v-49.9z'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+}
+
+.game-icons--rank-2 {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='black' d='M255 471L91.7 387V41h328.6v346zm-147.3-93.74L255 453l149.3-75.76V57H107.7zm146.43-65.76l98.27-49.89v-49.9l-98.14 49.82l-94.66-48.69v50zm.13 32.66l-94.66-48.69v50l94.54 48.62l98.27-49.89v-49.9z'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+}
+
+.game-icons--rank-3 {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='black' d='M255 471L91.7 387V41h328.6v346zm-147.3-93.74L255 453l149.3-75.76V57H107.7zm187.61-168.34l-14.5-46l38.8-28.73l-48.27-.43L256 87.94l-15.33 45.78l-48.27.43l38.8 28.73l-14.5 46l39.31-28zM254.13 311.5l98.27-49.89v-49.9l-98.14 49.82l-94.66-48.69v50zm.13 32.66l-94.66-48.69v50l94.54 48.62l98.27-49.89v-49.9z'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+}
+
+.garden--security-26 {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath fill='black' d='m21.7 6.87l-8.5-3.78a.47.47 0 0 0-.4 0L4.3 6.87a.5.5 0 0 0-.3.45V10c0 4.92 2.94 10.88 8.82 12.94a.56.56 0 0 0 .36 0C19.06 20.88 22 14.92 22 10V7.32a.5.5 0 0 0-.3-.45m-4.012 3.31l-5.28 6.722a.88.88 0 0 1-.636.332l-.052.002a.88.88 0 0 1-.62-.257l-2.72-2.72a.875.875 0 1 1 1.24-1.237l2.022 2.022l4.67-5.945a.876.876 0 0 1 1.377 1.082z'/%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask-image: var(--svg);
+  mask-image: var(--svg);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
 /* ===========================================================================
    Botón «Cerrar sesión» de la barra lateral
    ===========================================================================
@@ -4374,22 +4538,26 @@ button.boton-pildora {
 /* ===========================================================================
    Acomodo de la barra al plegarla y desplegarla
    ===========================================================================
-   La barra cambia de ancho de golpe —animar `width` reflowaba la tabla de
-   turnos en cada fotograma: medido, 11 fotogramas de hasta 133 ms—, y para
-   que el cambio no se sienta seco se anima SU CONTENIDO, no la columna de la
-   página: son 288 px que repintar en vez de una tabla de trece filas.
+   En escritorio se interpola el ancho de la barra para que el contenido
+   principal, dentro del mismo layout flex, se desplace con ella. El contenido
+   de la ruta está memorizado para evitar volver a renderizar toda la página.
 
-   Es un `animation` CSS con `transform` y `opacity`, las dos propiedades que
-   el compositor resuelve sin recalcular el layout. Duración corta (220 ms):
-   el gesto se lee, no se espera.
+   El contenido interno del menú usa `transform` y `opacity` para acompañar el
+   cambio. `prefers-reduced-motion` desactiva ambas animaciones.
    =========================================================================== */
 
+@media (min-width: 1024px) {
+  .barra-menu {
+    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 [data-animar='si'][data-plegado='si'] .barra-animada {
-  animation: barra-acomodo-izquierda 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: barra-acomodo-izquierda 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-animar='si'][data-plegado='no'] .barra-animada {
-  animation: barra-acomodo-derecha 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: barra-acomodo-derecha 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /*
@@ -4398,21 +4566,49 @@ button.boton-pildora {
  */
 @keyframes barra-acomodo-izquierda {
   from {
-    transform: translateX(-8px);
-    opacity: 0.55;
+    transform: translateX(-16px);
+    opacity: 0.5;
   }
 }
 
 @keyframes barra-acomodo-derecha {
   from {
-    transform: translateX(8px);
-    opacity: 0.55;
+    transform: translateX(16px);
+    opacity: 0.5;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .barra-menu {
+    transition: none;
+  }
+
   [data-animar='si'][data-plegado='si'] .barra-animada,
   [data-animar='si'][data-plegado='no'] .barra-animada {
+    animation: none;
+  }
+}
+
+/* Al abrirse en móvil, el menú baja suavemente desde la cabecera. */
+@media (max-width: 1023px) {
+  .barra-menu[data-menu-abierto='si'] {
+    animation: menu-movil-entrada 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes menu-movil-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(-1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-menu[data-menu-abierto='si'] {
     animation: none;
   }
 }

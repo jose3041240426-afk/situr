@@ -106,7 +106,9 @@ export default function GestionMfa({
       <button
         type="button"
         onClick={abrir}
-        className={hayFactor ? 'boton-secundario' : 'boton-primario'}
+        className={hayFactor
+          ? 'boton-secundario border-white/20 bg-gradient-to-br from-azul-500 to-navy-800 text-white transition-all duration-300 hover:border-white/40 hover:brightness-110'
+          : 'boton-primario'}
       >
         {hayFactor ? 'Cambiar el código de verificación' : 'Configurar el segundo factor'}
       </button>

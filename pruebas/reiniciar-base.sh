@@ -58,10 +58,9 @@ if ! salida=$(psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -f "$DIR/00_stubs.sql" 2>
   exit 1
 fi
 
-# TODAS las migraciones del repositorio, con dos excepciones: la 07 (pg_cron)
-# y la 08 (Realtime) son de Supabase —ni la extensión `pg_cron` ni el esquema
-# `realtime` existen en un PostgreSQL normal— y en local el sistema funciona
-# igual, porque el cron del push lo lleva Vercel.
+# TODAS las migraciones del repositorio, salvo las que necesitan servicios
+# exclusivos de Supabase: la 07 (pg_cron), la 08 (Realtime) y la 25 (pg_net,
+# Vault y pg_cron). El tutorial local no prueba el envío real de avisos push.
 #
 # El resto hace falta entero: la 09 trae los turnos por lote y el aviso
 # programado, la 10 y la 11 los límites de atención y de llamada, la 12 la
@@ -71,7 +70,7 @@ fi
 # emite un lote o se abre el historial.
 for f in "$APP"/supabase/migrations/*.sql; do
   case "$(basename "$f")" in
-    *_07_*|*_08_*) continue ;;
+    *_07_*|*_08_*|*_25_*) continue ;;
   esac
   if ! salida=$(psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -f "$f" 2>&1); then
     rojo "  falló $(basename "$f")"
@@ -86,6 +85,30 @@ echo "==> Enlazando el administrador con la autenticación del arnés"
 psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -c \
   "UPDATE usuarios SET auth_uid = '11111111-1111-1111-1111-111111111111'
    WHERE numero_empleado = 'EMP-0001';" >/dev/null
+
+# El arnés de autenticación aporta este usuario de demostración. Se le asigna
+# V1 para que el tutorial pueda recorrer la cola real del rol AGENTE.
+psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -c \
+  "INSERT INTO usuarios (
+     auth_uid, nombres, apellido_paterno_id, email, numero_empleado,
+     rol_id, modulo_id, activo, mfa_habilitado
+   )
+   SELECT
+     '22222222-2222-2222-2222-222222222222',
+     'Agente de prueba',
+     (SELECT id FROM apellidos WHERE apellido = 'HERNANDEZ'),
+     'agente@situr.local',
+     'EMP-0002',
+     (SELECT id FROM roles WHERE clave = 'AGENTE'),
+     (SELECT id FROM modulos WHERE codigo = 'V1'),
+     TRUE,
+     FALSE
+   ON CONFLICT (numero_empleado) DO UPDATE
+   SET auth_uid = EXCLUDED.auth_uid,
+       rol_id = EXCLUDED.rol_id,
+       modulo_id = EXCLUDED.modulo_id,
+       activo = TRUE,
+       mfa_habilitado = FALSE;" >/dev/null
 
 # PostgREST no vuelve a leer el esquema solo: guarda la caché en memoria y
 # solo la recarga cuando se lo avisa. Al recrear la base, las RPC nuevas

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useTransferencias } from '../lib/transferencias'
 import { estadoVentanillas, responderTransferencia } from '../lib/rpc'
 import { nombreCompleto } from '../lib/operador'
+import { nombreVentanilla } from '../lib/ventanilla'
 import { Modal } from '../components/ui'
 import { Avatar } from '../components/ui/avatar'
 import EsqueletoPantalla from './Esqueletos'
@@ -373,9 +374,9 @@ export default function Disposicion({
   /*
    * El acomodo de la barra al plegarla o desplegarla.
    *
-   * El ancho cambia de una vez —animarlo reflowaba la tabla de turnos en cada
-   * fotograma: medido, 11 fotogramas de hasta 133 ms— y lo que se anima es el
-   * contenido de la propia barra, que son 288 px y no la página entera.
+   * En escritorio, el ancho de la barra se interpola y el contenido principal
+   * se desplaza junto con ella. El contenido de ruta memorizado evita volver a
+   * renderizar toda la página durante este cambio.
    *
    * `yaCambiado` evita la animación de la primera pintura: si el usuario entra
    * con el menú plegado, no debe verlo entrar deslizándose.
@@ -395,21 +396,19 @@ export default function Disposicion({
       {/*
         Barra lateral.
 
-        El ancho se anima con `transition-[width]`, pero solo ahora que el
-        contenido de la ruta está memorizado (ver `contenido`): antes cada
-        fotograma re-renderizaba React la consola entera —tabla de turnos,
-        cifras, modales— y además reflowaba, y eso era el tirón. Sin ese
-        re-render, la transición cuesta un layout por fotograma y se ve fluida.
-
-        `motion-safe:` respeta `prefers-reduced-motion`: quien pida menos
-        movimiento no ve la animación, solo el cambio de ancho.
+        El ancho de la barra se anima en CSS; el layout flex desplaza de forma
+        continua el contenido principal. `contenido` está memorizado para que
+        el cambio no vuelva a renderizar la página completa. CSS desactiva la
+        transición cuando se solicita movimiento reducido.
       */}
       <aside
+        id="menu-lateral-admin"
         data-animar={yaCambiado ? 'si' : 'no'}
         data-plegado={colapsado ? 'si' : 'no'}
+        data-menu-abierto={abierto ? 'si' : 'no'}
         className={`${
           abierto ? 'block' : 'hidden'
-        } w-full shrink-0 bg-navy-800 text-gris-100 lg:sticky lg:top-0 lg:block lg:h-screen ${
+        } barra-menu w-full shrink-0 bg-navy-800 text-gris-100 lg:sticky lg:top-0 lg:block lg:h-screen ${
           colapsado ? 'lg:w-20' : 'lg:w-72'
         }`}
       >
@@ -522,7 +521,7 @@ export default function Disposicion({
                 </p>
                 {operador?.modulo && (
                   <p className="truncate text-[11px] text-gris-200">
-                    Módulo {operador.modulo}
+                    {nombreVentanilla(operador.modulo)}
                   </p>
                 )}
               </div>
@@ -570,7 +569,9 @@ export default function Disposicion({
             type="button"
             onClick={() => setAbierto((v) => !v)}
             className="rounded-lg p-2 text-gris-200 hover:bg-white/10 hover:text-white lg:hidden"
-            aria-label="Abrir menú"
+            aria-label={abierto ? 'Cerrar menú' : 'Abrir menú'}
+            aria-controls="menu-lateral-admin"
+            aria-expanded={abierto}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M3 6h18M3 12h18M3 18h18" />
@@ -689,9 +690,7 @@ const svg = {
 
 function IconoTurnos() {
   return (
-    <svg {...svg}>
-      <path d="M3 6h18M3 12h18M3 18h12" />
-    </svg>
+    <span className="coolicons--ticket-fill-sharp" aria-hidden="true" />
   )
 }
 function IconoUsuarios() {
@@ -715,11 +714,7 @@ function IconoCatalogos() {
 }
 function IconoHistorial() {
   return (
-    <svg {...svg}>
-      <path d="M3 3v5h5" />
-      <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
-      <path d="M12 7v5l4 2" />
-    </svg>
+    <span className="fa--history" aria-hidden="true" />
   )
 }
 function IconoEstadisticas() {

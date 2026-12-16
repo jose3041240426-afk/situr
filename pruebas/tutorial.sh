@@ -86,7 +86,7 @@ echo "==> 4/4. Recorrido con capturas"
 # la máquina, y repetirlo lo resuelve. Las capturas se sobrescriben, así que
 # gana la vuelta que llega al final.
 recorrido=1
-VUELTAS=6
+VUELTAS="${SITUR_TUTORIAL_VUELTAS:-6}"
 while [ "$recorrido" -le "$VUELTAS" ]; do
   echo "    (vuelta $recorrido de $VUELTAS)"
   if node "$DIR/tutorial.mjs" --base="$BASE" --url="$URL_TUTORIAL"; then

@@ -61,6 +61,10 @@ function traducirError(error: { message: string; code?: string }): ErrorSitur {
   const traducidos: [RegExp, string][] = [
     [/Sesion invalida/i, 'Su sesión ya no es válida. Vuelva a entrar.'],
     [
+      /Ya existe otra cuenta con esos nombres y apellidos/i,
+      'Ya existe otra cuenta con esos nombres y apellidos. Verifique la información.',
+    ],
+    [
       /No hay periodo operativo abierto/i,
       'No hay periodo abierto hoy. Abrialo antes de emitir turnos.',
     ],
@@ -98,6 +102,18 @@ async function rpc<T>(
   const { data, error } = await supabase.rpc(nombre, args)
   if (error) throw traducirError(error)
   return data as T
+}
+
+export async function actualizarPerfilPropio(datos: {
+  nombres: string
+  apellidoPaterno: string
+  apellidoMaterno: string | null
+}): Promise<void> {
+  await rpc<void>('actualizar_perfil_propio', {
+    p_nombres: datos.nombres,
+    p_apellido_paterno: datos.apellidoPaterno,
+    p_apellido_materno: datos.apellidoMaterno,
+  })
 }
 
 // ===========================================================================

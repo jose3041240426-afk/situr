@@ -50,9 +50,9 @@ const PREFIJOS = [
   'placeholder',
   'decoration',
 ]
-// Con el prefijo de variante opcional: `hover:text-azul-500`, `sm:bg-gris-50`…
+// Soporta variantes simples y arbitrarias, además de modificadores de opacidad.
 const patron = new RegExp(
-  `(?<![\\w-])((?:[a-z-]+:)*(?:${PREFIJOS.join('|')})-(?:${FAMILIAS.join('|')})-\\d{2,3})(?![\\w-])`,
+  `(?<![\\w-])((?:[a-z-]+:|[a-z-]+-\\[[^\\]]+\\]:)*(?:${PREFIJOS.join('|')})-(?:${FAMILIAS.join('|')})-\\d{2,3}(?:/\\d{1,3})?)(?![\\w-])`,
   'g',
 )
 

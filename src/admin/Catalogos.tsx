@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Aviso, Chip } from '../components/ui'
 import { ErrorSitur, listarModulos, listarTramites } from '../lib/rpc'
+import { nombreVentanilla } from '../lib/ventanilla'
 import type { Modulo, Tramite } from '../lib/tipos'
 import { ETIQUETA_ESTADO_MODULO } from '../lib/tipos'
 import { useAuth } from '../lib/auth'
@@ -112,7 +113,7 @@ export default function Catalogos() {
                 <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-navy-800">
-                      {m.codigo} — {m.denominacion}
+                      {nombreVentanilla(m.codigo)} — {m.denominacion}
                     </p>
                   </div>
                   <Chip tono={m.estado === 'ACTIVO' ? 'ok' : m.estado === 'PAUSADO' ? 'alerta' : 'peligro'}>

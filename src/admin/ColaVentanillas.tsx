@@ -335,7 +335,7 @@ export default function ColaVentanillas() {
                 <div className="text-xs text-gris-600">{t.denominacion_tramite}</div>
                 <div className="text-lg font-bold text-gris-900">{t.codigo_turno}</div>
                 <div className="text-xs text-gris-500">
-                  {t.modulo_codigo ? `Ventanilla ${t.modulo_codigo}` : 'Ventanilla por asignar'}
+                  {t.modulo_codigo ? nombreVentanilla(t.modulo_codigo) : 'Ventanilla por asignar'}
                 </div>
                 <span className="mt-1 inline-block rounded-full bg-gris-100 px-2 py-0.5 text-xs">
                   {t.clave_tramite}
@@ -380,7 +380,7 @@ export default function ColaVentanillas() {
                         setTimerSegundos(0)
                         setTimerActivo(false)
                       }}
-                      className="turno-entrada w-full text-left rounded-xl bg-gris-50 p-3 cursor-pointer hover:bg-gris-100 transition-colors"
+                      className="turno-entrada w-full text-left rounded-xl bg-gris-50 p-3 cursor-pointer hover:bg-gris-100 transition-colors duration-300 motion-reduce:transition-none"
                     >
                       <div className="flex items-center justify-between">
                         <div>
@@ -410,7 +410,7 @@ export default function ColaVentanillas() {
             )}
 
             <button
-              className="boton-primario w-full transition-transform hover:scale-105"
+              className="boton-primario w-full transition-transform duration-300 motion-reduce:transition-none hover:scale-105"
               disabled={v.turno_count >= 3 || !v.es_mia || ocupado === v.modulo_id}
               onClick={() => solicitar(v.modulo_id)}
               title={v.turno_count >= 3 ? 'Límite de 3 turnos alcanzado' : undefined}
@@ -438,7 +438,7 @@ export default function ColaVentanillas() {
               </div>
               <button
                 onClick={cerrarModal}
-                className="rounded-lg p-1 text-gris-400 hover:bg-gris-200 hover:text-gris-600 transition-colors"
+                className="rounded-lg p-1 text-gris-400 hover:bg-gris-200 hover:text-gris-600 transition-colors duration-300 motion-reduce:transition-none"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
                   <path d="M0 0h24v24H0z" fill="none" />
@@ -581,7 +581,7 @@ export default function ColaVentanillas() {
                   <button
                     onClick={manejarEliminar}
                     disabled={accionando}
-                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-rojo-500 hover:text-rojo-600 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-rojo-500 hover:text-rojo-600 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                     title="Eliminar turno"
                     aria-label={`Eliminar el turno ${modalTurno.turno_codigo}`}
                   >
@@ -592,7 +592,7 @@ export default function ColaVentanillas() {
                   <button
                     onClick={manejarOmitir}
                     disabled={accionando}
-                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-ambar-500 hover:text-ambar-600 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-ambar-500 hover:text-ambar-600 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                     title="Omitir turno"
                     aria-label={`Omitir el turno ${modalTurno.turno_codigo}`}
                   >
@@ -603,7 +603,7 @@ export default function ColaVentanillas() {
                   <button
                     onClick={manejarRepetir}
                     disabled={accionando}
-                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-azul-500 hover:text-azul-600 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-azul-500 hover:text-azul-600 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                     title="Repetir llamado"
                     aria-label={`Repetir la llamada al turno ${modalTurno.turno_codigo}`}
                   >
@@ -614,7 +614,7 @@ export default function ColaVentanillas() {
                   <button
                     onClick={() => setModalTransferir(true)}
                     disabled={accionando}
-                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-azul-500 hover:text-azul-600 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-azul-500 hover:text-azul-600 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                   >
                     <span className="icono-transferir" />
                   </button>
@@ -623,7 +623,7 @@ export default function ColaVentanillas() {
                   <button
                     onClick={manejarAvisar}
                     disabled={accionando}
-                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-azul-500 hover:text-azul-600 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-lg px-2 py-2.5 text-azul-500 hover:text-azul-600 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                     title="Avisar al siguiente turno de la cola"
                   >
                     <span className="andrsrxn--clock text-lg" aria-hidden="true" />
@@ -677,7 +677,7 @@ export default function ColaVentanillas() {
               </div>
               <button
                 onClick={() => setModalTransferir(false)}
-                className="rounded-lg p-1 text-gris-400 hover:bg-gris-200 hover:text-gris-600 transition-colors"
+                className="rounded-lg p-1 text-gris-400 hover:bg-gris-200 hover:text-gris-600 transition-colors duration-300 motion-reduce:transition-none"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
                   <path d="M0 0h24v24H0z" fill="none" />
@@ -700,7 +700,7 @@ export default function ColaVentanillas() {
                       type="button"
                       onClick={() => manejarTransferir(v.modulo_id)}
                       disabled={accionando || v.estado_ventanilla !== 'ACTIVO' || v.turno_count >= 3}
-                      className="flex items-center justify-between rounded-xl border border-gris-200 bg-white p-3 text-left hover:bg-violet-50 hover:border-violet-200 transition-colors disabled:opacity-50"
+                      className="flex items-center justify-between rounded-xl border border-gris-200 bg-white p-3 text-left hover:bg-violet-50 hover:border-violet-200 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                     >
                       <div>
                         <div className="font-semibold text-gris-900">{nombreVentanilla(v.codigo)}{v.estado_ventanilla !== 'ACTIVO' ? ' (pausada)' : ''}</div>
@@ -798,7 +798,7 @@ export default function ColaVentanillas() {
                         setAccionando(false)
                       }
                     }}
-                    className="rounded-lg border border-gris-200 bg-white px-4 py-2 text-sm font-medium text-gris-700 hover:bg-amber-50 hover:border-amber-200 transition-colors disabled:opacity-50"
+                    className="rounded-lg border border-gris-200 bg-white px-4 py-2 text-sm font-medium text-gris-700 hover:bg-amber-50 hover:border-amber-200 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                   >
                     {m} min
                   </button>
@@ -832,7 +832,7 @@ export default function ColaVentanillas() {
               </div>
               <button
                 onClick={() => setModalEliminar(false)}
-                className="rounded-lg p-1 text-gris-400 hover:bg-gris-200 hover:text-gris-600 transition-colors"
+                className="rounded-lg p-1 text-gris-400 hover:bg-gris-200 hover:text-gris-600 transition-colors duration-300 motion-reduce:transition-none"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
                   <path d="M0 0h24v24H0z" fill="none" />

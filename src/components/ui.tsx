@@ -118,6 +118,7 @@ export function Modal({ titulo, onCerrar, children, ancho = 'max-w-lg' }: {
 }) {
   const refDialog = useRef<HTMLDivElement>(null)
   const refPrevio = useRef<HTMLElement | null>(null)
+  const refOnCerrar = useRef(onCerrar)
 
   /*
    * Cierre animado.
@@ -134,12 +135,16 @@ export function Modal({ titulo, onCerrar, children, ancho = 'max-w-lg' }: {
    */
   const [saliendo, setSaliendo] = useState(false)
 
+  useEffect(() => {
+    refOnCerrar.current = onCerrar
+  }, [onCerrar])
+
   const cerrar = useCallback(() => {
     setSaliendo(true)
     // Respaldo: si `animationend` no llega (animación desactivada por
     // accesibilidad, pestaña en segundo plano), se cierra igual.
-    window.setTimeout(() => onCerrar(), 180)
-  }, [onCerrar])
+    window.setTimeout(() => refOnCerrar.current(), 180)
+  }, [])
 
   useEffect(() => {
     refPrevio.current = document.activeElement as HTMLElement | null
@@ -149,8 +154,12 @@ export function Modal({ titulo, onCerrar, children, ancho = 'max-w-lg' }: {
       'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), ' +
       'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
-    // El primer control del diálogo recibe el foco.
-    dialogo?.querySelector<HTMLElement>(SELECCION)?.focus()
+    // Si el diálogo marca un foco inicial, se respeta; si no, se usa el
+    // primer control disponible (normalmente el botón para cerrar).
+    const focoInicial =
+      dialogo?.querySelector<HTMLElement>('[autofocus]') ??
+      dialogo?.querySelector<HTMLElement>(SELECCION)
+    focoInicial?.focus()
 
     function alPulsarTecla(e: KeyboardEvent) {
       if (e.key === 'Escape') {

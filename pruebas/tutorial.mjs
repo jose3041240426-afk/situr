@@ -24,8 +24,8 @@
  *   * El sondeo del portal del ciudadano es de 10 s (el camino rápido es
  *     Realtime, que no existe en el arnés local), así que hay que esperar
  *     a que se repinte.
- *   * El aviso push **no** se puede probar aquí: haría falta un VAPID
- *     real y un push service. Se documenta el paso, no se finge la captura.
+ *   * El recorrido comprueba el permiso y la preferencia del aviso, pero no
+ *     valida la entrega de una notificación a un dispositivo real.
  */
 import { execFileSync } from 'node:child_process'
 import {
@@ -83,6 +83,8 @@ if (!chrome) {
 
 const correo = leerEnv('SITUR_ADMIN_EMAIL') ?? 'admin@situr.local'
 const clave = leerEnv('SITUR_ADMIN_PASSWORD') ?? 'situr-admin-2026'
+const correoAgente = leerEnv('SITUR_AGENT_EMAIL') ?? 'agente@situr.local'
+const claveAgente = leerEnv('SITUR_AGENT_PASSWORD') ?? 'situr-agente-2026'
 
 /*
  * El recorrido tiene que empezar de una base limpia: si ya hay un periodo
@@ -164,11 +166,9 @@ let perfilMovil = null
   El contexto del ciudadano va con PERFIL PERSISTENTE, y no con uno incógnito
   como el del operador.
 
-  El motivo es el modal de aviso en dos pasos: para llegar al segundo paso el
-  ciudadano tiene que suscribirse de verdad a los avisos push, y **Chrome
-  desactiva el Push API en modo incógnito** (crbug.com/41124656). Con perfil
-  propio la suscripción se crea contra FCM y el recorrido enseña el flujo
-  real en vez de quedarse en el paso 1 con un error.
+  El ciudadano debe poder usar la Push API, que **Chrome desactiva en modo
+  incógnito** (crbug.com/41124656). Con perfil propio se puede comprobar el
+  permiso y la suscripción en el navegador.
 
   El perfil se crea en un directorio nuevo de cada vuelta y se borra al
   cerrar: lo que interesa del perfil es que NO sea incógnito, no conservar
@@ -186,9 +186,8 @@ const movil = async () => {
       hasTouch: true,
       args: ['--no-sandbox', '--disable-extensions', '--disable-background-networking'],
     })
-    // El permiso de notificaciones se concede ANTES de preguntarle al
-    // ciudadano: si no, el diálogo del navegador sale en medio de la captura
-    // y el paso 2 no se puede enseñar.
+    // El permiso del navegador se concede antes del modal de la aplicación,
+    // para evitar que el cuadro nativo interrumpa la captura.
     await contextoMovil
       .grantPermissions(['notifications'], { origin: new URL(urlBase).origin })
       .catch(() => undefined)
@@ -490,7 +489,7 @@ async function abrir(pagina, ruta) {
 }
 
 // ===========================================================================
-// 1. El operador entra
+// 1. La administración entra
 // ===========================================================================
 console.log('\nSITUR — recorrido guiado\n' + '='.repeat(62))
 
@@ -499,7 +498,7 @@ await abrir(op, '/admin')
 await capturar(
   op,
   'acceso',
-  'El acceso del operador',
+  'El acceso de administración',
   'Se escribe el **correo institucional** y la **contraseña**, y se pulsa ' +
     '**«Entrar»**. El sistema no es público: sin una cuenta con rol, no se ' +
     've ni un solo turno.',
@@ -529,19 +528,24 @@ if (await op.locator('text=Configurar ahora').count()) {
   await op.click('text=Configurar ahora')
   await op.waitForTimeout(1800)
   await op.fill('input[inputmode=numeric]', '123456')
-  await op.click('text=Verificar y continuar')
-  await op.waitForTimeout(4000)
+  await op.waitForFunction(
+    () =>
+      document.body.innerText.includes('El segundo factor quedó verificado') ||
+      window.location.pathname.endsWith('/admin/turnos'),
+    undefined,
+    { timeout: 20000 },
+  )
+  await op.waitForTimeout(1000)
 }
 
 await abrir(op, '/admin/turnos')
 await capturar(
   op,
   'consola',
-  'La consola del operador',
-  'Aquí ocurre todo el trabajo del día: emitir, llamar, atender. Arriba, ' +
-    '**tres cifras**: el turno que está en atención, el que sigue y los ' +
-    'atendidos hoy. A la izquierda se emite; a la derecha, se llama. Abajo, ' +
-    'la cola.',
+  'La consola de administración',
+  'La administración abre periodos, emite turnos y gestiona la configuración. ' +
+    'La solicitud y llamada de turnos se realizan desde la cola de ventanillas ' +
+    'con una cuenta de agente asignada a un módulo.',
   'PERIODO OPERATIVO',
 )
 
@@ -572,14 +576,15 @@ if (await botonAbrir.count()) {
 // 3. Emitir un turno y ver el boleto
 // ===========================================================================
 /*
-  El trámite viene elegido (el primero del catálogo) y el control es un
-  `Selector` propio, no un `<select>` nativo, así que no hay `selectOption`
-  que hacer aquí: se espera a que el formulario esté montado y se emite.
+  Los trámites se eligen con tarjetas. Se selecciona una distinta de la que
+  viene marcada para mostrar el control vigente, no el antiguo desplegable.
 */
-await op
-  .locator('button[aria-haspopup="listbox"]')
-  .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
+const tarjetaEmision = op
+  .getByRole('heading', { name: 'Emitir turno', exact: true })
+  .locator('xpath=..')
+const tramiteAlternativo = tarjetaEmision.locator('button[aria-pressed="false"]').first()
+await tramiteAlternativo.waitFor({ state: 'visible', timeout: 25000 })
+await tramiteAlternativo.click()
 await op.waitForTimeout(300)
 await pulsar(op, 'Emitir turno')
 await op.waitForTimeout(2800)
@@ -587,8 +592,8 @@ await capturar(
   op,
   'emitir',
   'Emitir un turno',
-  'Se elige el **trámite** y la **prioridad**, y se pulsa **«Emitir ' +
-    'turno»**. La base numera el folio de forma atómica, así que dos ' +
+  'Se elige el **trámite** entre las tarjetas disponibles y se pulsa ' +
+    '**«Emitir turno»**. La base numera el folio de forma atómica, así que dos ' +
     'ventanillas simultáneas no reparten el mismo número.',
   'TURNO EMITIDO',
   [[op.locator('img[alt^="Código QR"]'), 'el QR que sale al emitir']],
@@ -602,6 +607,21 @@ const token = (
 ).trim()
 const codigoTurno = (await op.locator('p.text-2xl.font-black').first().innerText()).trim()
 console.log(`      turno ${codigoTurno}, token ${token.slice(0, 12)}…`)
+
+const leerPreferenciaAviso = () =>
+  Number(
+    consultar(
+      `SELECT preferencia_aviso_minutos FROM turnos WHERE token_publico = '${token}'`,
+    ),
+  )
+
+async function esperarPreferenciaAviso(minutos) {
+  for (let intento = 0; intento < 30; intento++) {
+    if (leerPreferenciaAviso() === minutos) return
+    await espera(300)
+  }
+  throw new Error(`La preferencia de aviso no quedó en ${minutos} minutos.`)
+}
 
 // El boleto como se imprime.
 await op.emulateMedia({ media: 'print' })
@@ -621,58 +641,67 @@ await op.emulateMedia({ media: 'screen' })
 await op.waitForTimeout(400)
 
 // ===========================================================================
-// 3b. Emitir un lote (la mañana entera, de una vez)
+// 3b. Preparar la cola y el historial de demostración
 // ===========================================================================
 /*
-  La consola tiene DOS modos de emisión (migración 009): un turno, o un lote
-  repartido por trámite. Además, este paso es el que deja la jornada con más
-  de diez turnos emitidos, que es lo que hace que el historial enseñe su
-  paginador de verdad (migración 019) y no una sola página con tres filas.
+  Para que las siguientes capturas muestren una cola y un historial con
+  suficientes registros, se emiten once turnos adicionales mediante el
+  formulario individual. No se presenta la emisión por lote como una opción
+  disponible en la interfaz actual.
 */
-await op.locator('label[for="modo-varios-turnos"]').click()
-await op.locator('input[placeholder="ej. 100"]').fill('12')
-await pulsar(op, 'Repartir')
-// El botón solo dice «Emitir 12 turnos» cuando el reparto suma 12: esperar a
-// ese texto comprueba que «Repartir» repartió de verdad.
+let folioAnterior = codigoTurno
+for (let i = 0; i < 11; i++) {
+  await pulsarExacto(op, 'Emitir turno')
+  await op.waitForFunction(
+    (anterior) => {
+      const folio = document.querySelector(
+        'section.impresion-boleto p.text-2xl.font-black',
+      )
+      return folio && folio.textContent.trim() !== anterior
+    },
+    folioAnterior,
+    { timeout: 20000 },
+  )
+  folioAnterior = (
+    await op.locator('section.impresion-boleto p.text-2xl.font-black').innerText()
+  ).trim()
+}
 await op
-  .locator('button:has-text("Emitir 12 turnos")')
+  .locator('h2:has-text("Cola de espera")')
   .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
-await pulsar(op, 'Emitir 12 turnos')
+  .evaluate((el) => el.scrollIntoView({ block: 'start' }))
+await op.waitForTimeout(500)
 await capturar(
   op,
-  'lote',
-  'Emitir un lote de turnos',
-  'En **«Varios turnos»** se escribe un total y se pulsa **«Repartir»**, que' +
-    ' lo divide entre los trámites elegidos. Después, **«Emitir 12 turnos»**' +
-    ' da de alta los doce de una sola llamada atómica: o salen los doce o no' +
-    ' sale ninguno. La notificación flotante deja los folios a la vista para' +
-    ' poder dictarlos.',
-  '12 turnos emitidos',
-  [[op.locator('.notificacion').first(), 'los folios del lote, recién emitidos']],
+  'turnos-demo',
+  'Turnos de demostración emitidos individualmente',
+  'Para mostrar la cola y la paginación del historial se emitieron once ' +
+    'turnos de demostración adicionales, uno por uno, con el formulario ' +
+    'individual. En la atención habitual se emite un turno por ciudadano; ' +
+    'esta interfaz no presenta la emisión por lote.',
+  'Cola de espera',
+  [[op.locator('h2:has-text("Cola de espera")').first(), 'cola con los turnos de demostración']],
 )
 
 // ===========================================================================
 // 3c. El papel que ya se entregó (marca manual)
 // ===========================================================================
 /*
-  LA CASILLA DETRÁS DEL NÚMERO (migración 020).
-
-  De un lote salen doce papeles iguales. Cuando el operador entrega uno a una
-  persona, el turno sigue en WAITING y nada lo distingue de los otros once que
-  quedan en el montón. El código del turno es la casilla: se pulsa una vez y
-  la fila se ilumina de azul. No se deshace, porque nadie registra que un
-  papel vuelva al montón; y la marca no cambia el estado ni el orden de
-  llamada: es información de recepción.
-*/
-/*
-  El aviso del lote del paso anterior sigue abierto y flota sobre la tabla:
-  se cierra antes de fotografiar, o taparía las filas de abajo.
+  La marca de entrega indica que el papel físico ya se entregó. El turno sigue
+  en espera y el registro no cambia su estado ni el orden de llamada.
 */
 await op.keyboard.press('Escape')
 await op.waitForTimeout(400)
-await op.locator('label:has-text("C-002")').first().click()
-await op.waitForTimeout(1500)
+const filaEntregada = op.locator('tr').filter({ hasText: codigoTurno }).first()
+await filaEntregada.locator('label').click()
+await op.getByText(`${codigoTurno}: el turno ya tiene dueño.`, { exact: false }).waitFor({
+  state: 'visible',
+  timeout: 20000,
+})
+await filaEntregada.locator('span.bg-azul-50').waitFor({
+  state: 'visible',
+  timeout: 20000,
+})
 // La cola, encuadrada desde su cabecera: si no, la foto arranca a media
 // página y no se ve a qué tabla pertenece la fila marcada.
 await op
@@ -684,17 +713,17 @@ await capturar(
   op,
   'papel-entregado',
   'El papel que ya se entregó',
-  'El operador entregó el papel **C-002** a una persona. El turno sigue **en ' +
+  `El operador entregó el papel **${codigoTurno}** a una persona. El turno sigue **en ` +
     'espera**, pero ese papel ya no está en el montón: al pulsar el código se ' +
     'marca y la fila se ilumina de azul. La casilla está **detrás del ' +
     'número** y se pulsa una sola vez; deshacerla exigiría saber si el papel ' +
     'vuelve, y eso nadie lo registra.',
-  'el papel ya tiene dueño',
-  [[op.locator('tr:has-text("C-002")').first(), 'este papel ya tiene dueño']],
+  `${codigoTurno}: el turno ya tiene dueño.`,
+  [[filaEntregada, 'este papel ya tiene dueño']],
 )
 
 // ===========================================================================
-// 4. El ciudadano escanea el QR, y el portal pregunta por el aviso
+// 4. El ciudadano abre el QR y autoriza los avisos
 // ===========================================================================
 const ciudad = await (await movil()).newPage()
 await abrir(ciudad, `/turno/${token}`)
@@ -718,115 +747,56 @@ await capturar(
 )
 
 /*
-  EL AVISO EN DOS PASOS (RF-028).
+  AUTORIZACIÓN DE AVISOS.
 
-  Paso 1: la pregunta, sin pedir todavía ningún permiso al navegador. Si el
-  ciudadano dice que no, se guarda la decisión y no se vuelve a preguntar.
+  La aplicación solicita permiso con un único botón. Si se autoriza y la
+  suscripción se completa, se guarda una preferencia inicial de 15 minutos.
 */
 await ciudad
-  .getByText('¿Le avisamos cuando se acerque su turno?', { exact: false })
-  .first()
+  .getByRole('heading', { name: 'Necesitamos su autorización' })
   .waitFor({ state: 'visible', timeout: 25000 })
 await capturar(
   ciudad,
-  'aviso-paso-1',
-  'El aviso, paso 1 de 2',
-  'A los pocos milisegundos de abrir el portal aparece **«¿Le avisamos ' +
-    'cuando se acerque su turno?»**. Se pulsa **«Sí, avísame»**: recién ' +
-    'entonces el navegador pide permiso para notificar, nunca antes de ' +
-    'haber enseñado el turno. **«No, gracias»** deja la decisión guardada ' +
-    'y no vuelve a molestar.',
-  '¿Le avisamos cuando se acerque su turno?',
-  [[ciudad.locator('button:has-text("Sí, avísame")'), '«Sí, avísame»']],
+  'aviso-autorizacion',
+  'Autorizar las notificaciones',
+  'Después de mostrar el turno, el portal solicita autorización para enviar ' +
+    'avisos. Si la suscripción se activa correctamente, la preferencia queda ' +
+    'en 15 minutos por defecto; no se piden nombre, correo ni teléfono.',
+  'Necesitamos su autorización',
+  [[ciudad.getByRole('button', { name: 'Autorizar notificaciones' }), 'autorizar los avisos']],
 )
 
-await pulsar(ciudad, 'Sí, avísame')
-/*
-  El paso 2 solo se alcanza si la suscripción salió bien: la suscripción es
-  real (endpoint de FCM, claves p256dh y auth) y viaja a `/api/suscripcion`,
-  que es por donde el Edge Middleware aplica el límite por IP + token.
-*/
-await ciudad
-  .getByText('¿Cómo prefiere el aviso?', { exact: false })
-  .first()
-  .waitFor({ state: 'visible', timeout: 30000 })
-await capturar(
-  ciudad,
-  'aviso-paso-2',
-  'El aviso, paso 2 de 2',
-  'Con la suscripción activa, el segundo paso pregunta **cómo** quiere el ' +
-    'aviso: **«Con tiempo · 15 min»** para el que se va a alejar, o ' +
-    '**«Rápido · 5 min»** para el que está cerca. Se elige el primero.',
-  '¿Cómo prefiere el aviso?',
-  [[ciudad.locator('button:has-text("Con tiempo · 15 min")'), '«Con tiempo · 15 min»']],
-)
-
-await pulsar(ciudad, 'Con tiempo · 15 min')
-// La preferencia guardada es lo que hace aprecer «Cambiar preferencia…»:
-// ver ese botón es la comprobación de que se guardó.
+await pulsar(ciudad, 'Autorizar notificaciones')
 await ciudad
   .getByText('Cambiar preferencia de aviso', { exact: false })
   .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
+  .waitFor({ state: 'visible', timeout: 30000 })
+await esperarPreferenciaAviso(15)
 await capturar(
   ciudad,
   'preferencia-guardada',
-  'La preferencia, guardada',
-  'El portal vuelve a su sitio con la preferencia ya escrita en la base, ' +
-    'ligada al token: aparece **«Cambiar preferencia de aviso»**. No hace ' +
-    'falta cuenta ni correo: el turno es el que recibe el aviso.',
+  'Preferencia de aviso guardada',
+  'La autorización guarda una preferencia inicial de **15 minutos**. El ' +
+    'botón **«Cambiar preferencia de aviso»** alterna entre 15 y 5 minutos; ' +
+    'el cambio se conserva con el turno.',
   'Cambiar preferencia de aviso',
-  [[ciudad.locator('button:has-text("Cambiar preferencia de aviso")'), 'su preferencia, ya guardada']],
+  [[ciudad.locator('button:has-text("Cambiar preferencia de aviso")'), 'preferencia de aviso guardada']],
 )
 
-/*
-  RECARGA: la decisión se recuerda. Al volver a entrar no se vuelve a abrir
-  el modal, y la preferencia sigue ahí. Se comprueba de verdad: si el modal
-  se reabriera, el `waitFor` de «detached» fallaría.
-*/
+// La preferencia guardada evita que el modal se abra otra vez al recargar.
 await ciudad.reload({ waitUntil: 'domcontentloaded' })
 await ciudad
   .getByText('Cambiar preferencia de aviso', { exact: false })
   .first()
   .waitFor({ state: 'visible', timeout: 25000 })
-await espera(1600)
+await esperarPreferenciaAviso(15)
 await ciudad
-  .getByText('¿Cómo prefiere el aviso?', { exact: false })
-  .first()
-  .waitFor({ state: 'detached', timeout: 4000 })
-await capturar(
-  ciudad,
-  'preferencia-recarga',
-  'La preferencia sobrevive a la recarga',
-  'Se recarga la página y **no vuelve a salir la pregunta**: la elección ' +
-    'quedó guardada con el turno. Si le hubiera dado a «No, gracias», aquí ' +
-    'aparecería el botón **«Quiero que me avisen»** para cambiar de opinión.',
-  'Cambiar preferencia de aviso',
-)
+  .getByRole('heading', { name: 'Necesitamos su autorización' })
+  .waitFor({ state: 'detached', timeout: 5000 })
 
-/*
-  CAMBIAR DE PREFERENCIA: el mismo paso 2, abierto desde el enlace.
-*/
+// El control alterna directamente la preferencia, sin un segundo diálogo.
 await pulsar(ciudad, 'Cambiar preferencia de aviso')
-await ciudad
-  .getByText('¿Cómo prefiere el aviso?', { exact: false })
-  .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
-await capturar(
-  ciudad,
-  'cambiar-preferencia',
-  'Cambiar la preferencia después',
-  'Se pulsa **«Cambiar preferencia de aviso»** y vuelve el paso 2: la ' +
-    'decisión no es definitiva. Esta vez se elige **«Rápido · 5 min»**.',
-  '¿Cómo prefiere el aviso?',
-  [[ciudad.locator('button:has-text("Rápido · 5 min")'), '«Rápido · 5 min»']],
-)
-await pulsar(ciudad, 'Rápido · 5 min')
-await ciudad
-  .getByText('Cambiar preferencia de aviso', { exact: false })
-  .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
-await espera(600)
+await esperarPreferenciaAviso(5)
 
 await ciudad.locator('button:has-text("Aviso de privacidad")').click()
 await ciudad.waitForTimeout(900)
@@ -848,42 +818,101 @@ await ciudad.close()
 await cerrarMovil()
 
 // ===========================================================================
-// 5. El operador llama a un turno
+// 5. El agente solicita y llama el siguiente turno
 // ===========================================================================
-await abrir(op, '/admin/turnos')
-await op.waitForTimeout(2500)
-// La propuesta se ve ANTES de apretar: es el punto de todo el RF-029.
+const escritorioAgente = await navegador.newContext({
+  viewport: { width: 1280, height: 800 },
+  deviceScaleFactor: 1,
+})
+const agente = await escritorioAgente.newPage()
+await abrir(agente, '/admin')
 await capturar(
-  op,
-  'llamar',
-  'Qué va a llamar el sistema',
-  'El operador ve a quién va a llamar el sistema y por qué, **antes de ' +
-    'apretar**. Se pulsa **«Llamar»**. La llamada es determinista y el ' +
-    'orden es global entre trámites (no es un «orden por trámite» que ' +
-    'jerarquice sin querer).',
-  'EL SISTEMA VA A LLAMAR A',
-  [[op.getByRole('button', { name: 'Llamar', exact: true }), '«Llamar»']],
+  agente,
+  'acceso-agente',
+  'Acceso del agente de ventanilla',
+  'La operación de la cola se realiza con una cuenta de rol **AGENTE** y ' +
+    'una ventanilla asignada. En esta demostración local se usa una cuenta ' +
+    'de prueba; en la instalación, la administración asigna el módulo.',
+  'Correo institucional',
+  [[agente.locator('button[type=submit]'), '«Entrar»']],
 )
-/*
-  La llamada ahora pide confirmación (v1.9): «Llamar» abre un diálogo con a
-  quién va a llamar el sistema y con lo que va a pasar. El tutorial recoge
-  ese diálogo, porque es parte del flujo.
-*/
-await pulsarExacto(op, 'Llamar')
-await op.waitForTimeout(1200)
+await agente.fill('input[type=email]', correoAgente)
+await agente.fill('input[type=password]', claveAgente)
+await agente.waitForTimeout(400)
+await agente.click('button[type=submit]')
+await agente.waitForTimeout(2500)
+
+if (await agente.locator('text=Configurar ahora').count()) {
+  await capturar(
+    agente,
+    'mfa-agente',
+    'Verificación en dos pasos del agente',
+    'Cada cuenta configura su segundo factor en el primer acceso. El agente ' +
+      'también confirma su identidad con un código antes de entrar a la cola.',
+    'Configurar ahora',
+    [[agente.locator('text=Configurar ahora'), '«Configurar ahora»']],
+  )
+  await agente.click('text=Configurar ahora')
+  await agente.waitForTimeout(1800)
+  await agente.fill('input[inputmode=numeric]', '123456')
+  await agente.waitForFunction(
+    () =>
+      document.body.innerText.includes('El segundo factor quedó verificado') ||
+      window.location.pathname.endsWith('/admin/turnos'),
+    undefined,
+    { timeout: 20000 },
+  )
+  await agente.waitForTimeout(1000)
+}
+
+await abrir(agente, '/admin/turnos')
+await agente.getByRole('heading', { name: 'Turnos — Cola global' }).waitFor({
+  state: 'visible',
+  timeout: 25000,
+})
+const tarjetaVentanillaAgente = agente
+  .locator('section.grid-cols-2 > div.tarjeta')
+  .filter({ hasText: 'Módulo 01 - Atención general' })
+  .first()
+const botonSolicitarTurno = tarjetaVentanillaAgente.getByRole('button', {
+  name: 'Solicitar siguiente turno',
+})
+await botonSolicitarTurno.waitFor({ state: 'visible', timeout: 25000 })
 await capturar(
-  op,
-  'confirmar-llamada',
-  'La confirmación de la llamada',
-  '**«Llamar» no llama: abre este diálogo.** Se ve a quién va a llamar el ' +
-    'sistema, con su código y su módulo, y se explica lo que va a pasar. ' +
-    'Llamar cambia el estado del turno de un ciudadano, y eso no debería ' +
-    'pasar con un clic de más.',
-  '¿Llamar al siguiente turno?',
-  [[op.locator('button:has-text("Llamar turno")'), '«Llamar turno»']],
+  agente,
+  'cola-agente',
+  'La cola de ventanillas del agente',
+  'La cuenta opera su módulo asignado. Al solicitar el siguiente turno, ' +
+    'la cola global reserva el primer turno disponible para esa ventanilla; ' +
+    'el agente puede revisar el turno antes de llamarlo.',
+  'Turnos — Cola global',
+  [[botonSolicitarTurno, '«Solicitar siguiente turno»']],
 )
-await pulsar(op, 'Llamar turno')
-await op.waitForTimeout(3000)
+await botonSolicitarTurno.click()
+const botonTurnoAsignado = tarjetaVentanillaAgente
+  .getByRole('button')
+  .filter({ hasText: codigoTurno })
+  .first()
+await botonTurnoAsignado.waitFor({ state: 'visible', timeout: 25000 })
+await botonTurnoAsignado.click()
+await agente
+  .getByText('Asignado — esperando llamada', { exact: false })
+  .waitFor({ state: 'visible', timeout: 15000 })
+const botonLlamarTurno = agente.getByRole('button', { name: 'Llamar turno' })
+await capturar(
+  agente,
+  'turno-asignado',
+  'Revisar el turno antes de llamarlo',
+  'El detalle confirma el turno y su estado **«Asignado — esperando llamada»**. ' +
+    'Al pulsar **«Llamar turno»** cambia a llamado y se actualiza el portal ' +
+    'del ciudadano.',
+  'Asignado — esperando llamada',
+  [[botonLlamarTurno, '«Llamar turno»']],
+)
+await botonLlamarTurno.click()
+await agente
+  .getByText(`Turno ${codigoTurno} llamado.`, { exact: false })
+  .waitFor({ state: 'visible', timeout: 15000 })
 
 // ===========================================================================
 // 6. El portal del ciudadano se actualiza solo
@@ -925,22 +954,23 @@ await capturar(
 // ===========================================================================
 // 8. Iniciar la atención, ver el portal y finalizar
 // ===========================================================================
-await abrir(op, '/admin/turnos')
-await op.waitForTimeout(2500)
+await botonTurnoAsignado.click()
+const botonIniciarAtencion = agente.getByRole('button', { name: 'Iniciar atención' })
+await botonIniciarAtencion.waitFor({ state: 'visible', timeout: 15000 })
 await capturar(
-  op,
+  agente,
   'atencion',
-  'El turno llamado, en la lista',
-  'El turno llamado aparece en **«En atención ahora»** con su módulo y sus ' +
-    'acciones: **«Repetir»**, **«Omitir»**, **«Cancelar»** y, la que toca ' +
-    'aquí, **«Iniciar atención»**. Se pulsa cuando el ciudadano llega a la ' +
-    'ventanilla: hasta ese instante no empieza a contar el tiempo de ' +
-    'atención.',
+  'Iniciar la atención desde la ventanilla',
+  'Cuando el ciudadano llega, el agente abre el turno llamado y pulsa ' +
+    '**«Iniciar atención»**. El sistema registra el inicio en ese momento; ' +
+    'el tiempo de atención no empieza al llamar al turno.',
   'Iniciar atención',
-  [[op.locator('button:has-text("Iniciar atención")').first(), '«Iniciar atención»']],
+  [[botonIniciarAtencion, '«Iniciar atención»']],
 )
-await pulsar(op, 'Iniciar atención')
-await op.waitForTimeout(2500)
+await botonIniciarAtencion.click()
+await agente
+  .getByText(`Atención iniciada para ${codigoTurno}.`, { exact: false })
+  .waitFor({ state: 'visible', timeout: 15000 })
 
 /*
   El ciudadano lo ve en su teléfono, con el MISMO enlace. Basta con
@@ -961,27 +991,24 @@ await capturar(
 await ciudadActualizada.close().catch(() => undefined)
 await cerrarMovil()
 
-// La consola, otra vez, para cerrar el turno.
-await abrir(op, '/admin/turnos')
-await op.waitForTimeout(2500)
+// El agente vuelve a abrir el turno para finalizarlo.
+await botonTurnoAsignado.click()
+const botonFinalizarTurno = agente.getByRole('button', { name: 'Finalizar', exact: true })
+await botonFinalizarTurno.waitFor({ state: 'visible', timeout: 15000 })
 await capturar(
-  op,
+  agente,
   'finalizar',
   'Atender y finalizar',
-  'El turno en atención lleva su reloj y el botón **«Finalizar»**. Se pulsa ' +
-    'y el turno queda atendido. Cada transición queda en el historial y en ' +
-    'la auditoría, con el operador, la hora y el motivo. Esa traza es ' +
-    'inmutable: ni el propio administrador puede editarla.',
+  'Al terminar la atención, el agente pulsa **«Finalizar»**. El turno queda ' +
+    'atendido y la transición se conserva en el historial con el operador ' +
+    'y la hora correspondiente.',
   'Finalizar',
-  [[op.locator('button:has-text("Finalizar")').first(), '«Finalizar»']],
+  [[botonFinalizarTurno, '«Finalizar»']],
 )
-await pulsar(op, 'Finalizar')
-// La comprobación de que se cerró: el panel de «en curso» se queda vacío.
-await op
-  .getByText('No hay turnos en curso', { exact: false })
-  .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
-await op.waitForTimeout(600)
+await botonFinalizarTurno.click()
+await agente
+  .getByText(`Turno ${codigoTurno} finalizado.`, { exact: false })
+  .waitFor({ state: 'visible', timeout: 15000 })
 
 // ===========================================================================
 // 9. Un segundo ciudadano, y su oposicion
@@ -1000,21 +1027,28 @@ const token2 = (
 const ciudad2 = await (await movil()).newPage()
 await abrir(ciudad2, `/turno/${token2}`)
 /*
-  A este segundo ciudadano TAMBIÉN le sale el modal de aviso al abrir (es su
-  primer turno sin preferencia decidida). Se le dice «No, gracias» antes de
-  seguir: además es la muestra de que la decisión se respeta sin molestar.
+  Al segundo ciudadano también le aparece el modal. Lo cierra sin autorizar:
+  conserva el acceso al turno y puede activar los avisos después si lo desea.
 */
 await ciudad2
-  .getByText('¿Le avisamos cuando se acerque su turno?', { exact: false })
-  .first()
+  .getByRole('heading', { name: 'Necesitamos su autorización' })
   .waitFor({ state: 'visible', timeout: 25000 })
-await pulsar(ciudad2, 'No, gracias')
+await ciudad2
+  .getByRole('dialog', { name: 'Necesitamos su autorización' })
+  .getByRole('button', { name: 'Cerrar' })
+  .click()
+await ciudad2
+  .getByText('Quiero que me avisen', { exact: false })
+  .first()
+  .waitFor({ state: 'visible', timeout: 10000 })
 await espera(600)
 await capturar(
   ciudad2,
   'oposicion',
   'El ciudadano se opone al tratamiento',
-  'Se despliega **«No quiero que se atienda mi turno»** (el acordeón se ' +
+  'El ciudadano puede cerrar la solicitud de avisos sin autorizarla y ' +
+    'activarla después con **«Quiero que me avisen»**. También puede abrir ' +
+    '**«No quiero que se atienda mi turno»** (el acordeón se ' +
     'abre con animación). Toda persona titular puede oponerse a que traten ' +
     'sus datos por causa legítima. Como el ciudadano no deja datos de ' +
     'identidad, el derecho se ejerce por su propio token: escribe su ' +
@@ -1219,8 +1253,8 @@ md.push('## Antes de empezar')
 md.push('')
 md.push('| | |')
 md.push('|---|---|')
-md.push('| **Qué hace** | Un sistema de turnos para la Dirección de Catastro de Durango: el ciudadano escanea un QR, sigue su turno desde el teléfono y el operador lo llama desde la consola. |')
-md.push('| **Quién entra** | El operador, con correo institucional y contraseña más un código de un segundo factor. El ciudadano, **sin cuenta**: le basta el QR. |')
+md.push('| **Qué hace** | La administración gestiona periodos y emisiones; el personal de ventanilla llama y atiende turnos; el ciudadano sigue su turno desde el teléfono. |')
+md.push('| **Quién entra** | Administración y personal de ventanilla acceden con cuenta, contraseña y segundo factor. El ciudadano, **sin cuenta**: le basta el QR. |')
 md.push('| **Dónde está** | La consola en la ventanilla; el portal del ciudadano en su teléfono; la pantalla pública en la sala de espera. |')
 md.push('')
 md.push('---')
@@ -1339,8 +1373,8 @@ const html = `<!doctype html>
 <div class="intro">
 <h2>Antes de empezar</h2>
 <table>
-  <tr><td>Qué hace</td><td>Un sistema de turnos para la Dirección de Catastro de Durango: el ciudadano escanea un QR, sigue su turno desde el teléfono y el operador lo llama desde la consola.</td></tr>
-  <tr><td>Quién entra</td><td>El operador, con correo institucional, contraseña y un código de un segundo factor. El ciudadano, <strong>sin cuenta</strong>: le basta el QR.</td></tr>
+  <tr><td>Qué hace</td><td>La administración gestiona periodos y emisiones; el personal de ventanilla llama y atiende turnos; el ciudadano sigue su turno desde el teléfono.</td></tr>
+  <tr><td>Quién entra</td><td>Administración y personal de ventanilla acceden con cuenta, contraseña y segundo factor. El ciudadano, <strong>sin cuenta</strong>: le basta el QR.</td></tr>
   <tr><td>Dónde está</td><td>La consola en la ventanilla; el portal del ciudadano en su teléfono; la pantalla pública en la sala de espera.</td></tr>
 </table>
 </div>

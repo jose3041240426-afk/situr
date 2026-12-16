@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listarUltimasLlamadas } from '../lib/rpc'
+import { nombreVentanilla } from '../lib/ventanilla'
 import type { UltimaLlamada } from '../lib/tipos'
 
 /**
@@ -88,7 +89,7 @@ export default function PantallaPublica() {
               >
                 <p className="text-7xl font-black leading-none">{t.codigo_turno}</p>
                 <p className="mt-3 text-2xl font-bold text-gris-200">
-                  Módulo {t.codigo_modulo ?? '—'}
+                  {t.codigo_modulo ? nombreVentanilla(t.codigo_modulo) : 'Módulo —'}
                 </p>
                 <p className="mt-1 text-base text-gris-200">
                   {t.denominacion_tramite}

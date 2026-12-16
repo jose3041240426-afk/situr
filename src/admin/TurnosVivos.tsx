@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { colaEnVivo, ultimoTurnoEmitido, tokenTurnoParaQr } from '../lib/rpc'
+import { nombreVentanilla } from '../lib/ventanilla'
 import type { FilaColaVivo, UltimoTurnoEmitido } from '../lib/rpc'
 import { Esqueleto } from '../components/ui'
 import CodigoQR from '../components/CodigoQR'
@@ -165,7 +166,7 @@ function Ticket({
               fontWeight: 600,
             }}
           >
-            {t.modulo_codigo ? `Ventanilla ${t.modulo_codigo}` : 'Ventanilla por asignar'}
+            {t.modulo_codigo ? nombreVentanilla(t.modulo_codigo) : 'Ventanilla por asignar'}
           </span>
           <span
             style={{

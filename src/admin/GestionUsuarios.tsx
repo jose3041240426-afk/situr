@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Aviso, Campo, Chip, EsqueletoTabla, Modal, Vacio } from '../components/ui'
 import Selector from '../components/Selector'
 import { ErrorSitur, asignarModuloUsuario, listarModulos, listarUsuarios } from '../lib/rpc'
+import { nombreVentanilla } from '../lib/ventanilla'
 import type { Modulo, Usuario } from '../lib/tipos'
 import { useAuth } from '../lib/auth'
 
@@ -129,7 +130,7 @@ export default function GestionUsuarios() {
                       </td>
                       <td className="px-4 py-2.5">
                         {u.modulo_codigo ? (
-                          <Chip tono="ok">{u.modulo_codigo}</Chip>
+                          <Chip tono="ok">{nombreVentanilla(u.modulo_codigo)}</Chip>
                         ) : (
                           <span className="text-xs text-gris-500">sin módulo</span>
                         )}
@@ -196,7 +197,7 @@ export default function GestionUsuarios() {
                   { valor: '', etiqueta: 'Sin módulo (elige el primero activo)' },
                   ...modulos.map((m) => ({
                     valor: m.id,
-                    etiqueta: `${m.codigo} — ${m.denominacion}${
+                    etiqueta: `${nombreVentanilla(m.codigo)} — ${m.denominacion}${
                       m.estado !== 'ACTIVO' ? ` (${m.estado})` : ''
                     }`,
                   })),

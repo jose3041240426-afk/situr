@@ -127,8 +127,8 @@ const html = `<!doctype html>
 
 <h2>Antes de empezar</h2>
 <table>
-  <tr><td>Qué hace</td><td>Un sistema de turnos para la Dirección de Catastro de Durango: el ciudadano escanea un QR, sigue su turno desde el teléfono y el operador lo llama desde la consola.</td></tr>
-  <tr><td>Quién entra</td><td>El operador, con correo institucional, contraseña y un código de un segundo factor. El ciudadano, <strong>sin cuenta</strong>: le basta el QR.</td></tr>
+  <tr><td>Qué hace</td><td>La administración gestiona periodos y emisiones; el personal de ventanilla llama y atiende turnos; el ciudadano sigue su turno desde el teléfono.</td></tr>
+  <tr><td>Quién entra</td><td>Administración y personal de ventanilla acceden con cuenta, contraseña y segundo factor. El ciudadano, <strong>sin cuenta</strong>: le basta el QR.</td></tr>
   <tr><td>Dónde está</td><td>La consola en la ventanilla; el portal del ciudadano en su teléfono; la pantalla pública en la sala de espera.</td></tr>
 </table>
 

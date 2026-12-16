@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertBanner } from '../components/ui/alert-banner'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import BotonChispa from '../components/BotonChispa'
@@ -80,6 +80,12 @@ import { supabase } from '../lib/supabase'
  * Cada botón llama a una RPC y **nunca** cambia el estado en el navegador:
  * lo que la pantalla muestra es lo que la base respondió (RF-008, RN-011).
  */
+function nombreVentanilla(codigo: string | null | undefined): string {
+  if (!codigo) return 'la ventanilla'
+  const coincidencia = codigo.match(/^V(\d+)$/i)
+  return coincidencia ? `Ventanilla ${coincidencia[1]}` : codigo
+}
+
 export default function Consola() {
   /*
     Sin `operador` en el desestructurado: no se usa aquí (el nombre del
@@ -89,6 +95,7 @@ export default function Consola() {
   */
   const { sesion, puedeOperar, esAdministrador, mfaPendiente } = useAuth()
   const navegar = useNavigate()
+  const reducirMovimiento = useReducedMotion()
 
   const [periodoAbierto, setPeriodoAbierto] = useState<PeriodoOperativo | null>(null)
   /*
@@ -862,13 +869,13 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
               href="/admin/turnos-vivos"
               target="_blank"
               rel="noopener noreferrer"
-              className="group inline-flex items-center rounded-xl border border-gris-200 bg-gris-50 py-2 pr-3 text-sm font-semibold text-azul-600 hover:bg-azul-50 overflow-hidden whitespace-nowrap transition-all duration-300"
+              className="group inline-flex items-center rounded-xl border border-gris-200 bg-gris-50 py-2 pr-3 text-sm font-semibold text-azul-600 hover:bg-azul-50 overflow-hidden whitespace-nowrap transition-all duration-500 motion-reduce:transition-none"
               style={{ paddingLeft: 12 }}
             >
-              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-300">
+              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-500 motion-reduce:transition-none">
                 Pantalla de turnos
               </span>
-              <span className="flex-shrink-0 ml-0 group-hover:ml-2">
+              <span className="flex-shrink-0 ml-0 group-hover:ml-2 transition-all duration-500 motion-reduce:transition-none">
                 <svg xmlns="http://www.w3.org/2000/svg" width="1.4em" height="1.4em" viewBox="0 0 48 48">
                   <rect width="39" height="25" x="4.5" y="9.75" fill="none" stroke="currentColor" stroke-width="4" strokeLinecap="round" strokeLinejoin="round" rx="4" ry="4" />
                   <path fill="none" stroke="currentColor" stroke-width="4" strokeLinecap="round" strokeLinejoin="round" d="M16 38.25h16" />
@@ -879,13 +886,13 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
               <button
                 type="button"
                 onClick={abrirModalConfig}
-                className="group inline-flex items-center rounded-xl border border-gris-200 bg-gris-50 py-2 pr-3 text-sm font-semibold text-gris-700 hover:bg-gris-100 overflow-hidden whitespace-nowrap transition-all duration-300"
+                className="group inline-flex items-center rounded-xl border border-gris-200 bg-gris-50 py-2 pr-3 text-sm font-semibold text-gris-700 hover:bg-gris-100 overflow-hidden whitespace-nowrap transition-all duration-500 motion-reduce:transition-none"
                 style={{ paddingLeft: 12 }}
               >
-                <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-300">
+                <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover:max-w-xs group-hover:opacity-100 transition-all duration-500 motion-reduce:transition-none">
                   Configurar ventanillas
                 </span>
-                <span className="flex-shrink-0 ml-0 group-hover:ml-2">
+                <span className="flex-shrink-0 ml-0 group-hover:ml-2 transition-all duration-500 motion-reduce:transition-none">
                   <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
                     <path fill="currentColor" d="M12 7.25a4.75 4.75 0 1 0 0 9.5a4.75 4.75 0 0 0 0-9.5" />
                     <path fill="currentColor" fillRule="evenodd" d="M11.46 1.838a.75.75 0 0 1 1.08 0L15.111 4.5h3.638a.75.75 0 0 1 .75.75v3.638l2.662 2.573a.75.75 0 0 1 0 1.078L19.5 15.112v3.638a.75.75 0 0 1-.75.75h-3.638l-2.573 2.661a.75.75 0 0 1-1.078 0L8.888 19.5H5.25a.75.75 0 0 1-.75-.75v-3.64l-2.661-2.57a.75.75 0 0 1 0-1.078L4.5 8.888V5.25a.75.75 0 0 1 .75-.75h3.638zM12 7.25a4.75 4.75 0 1 0 0 9.5a4.75 4.75 0 0 0 0-9.5" clipRule="evenodd" />
@@ -895,25 +902,33 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
             )}
             {createPortal(
               modalConfigTramites ? (
-                <Modal titulo="Configurar ventanillas" onCerrar={() => setModalConfigTramites(false)}>
+                <Modal titulo="Configurar ventanillas" ancho="max-w-2xl" onCerrar={() => setModalConfigTramites(false)}>
                   {configPasoLista ? (
-                    <div>
-                      <p className="mb-4 text-sm text-gris-700">
-                        Selecciona la ventanilla que deseas configurar.
-                      </p>
-                      <div className="flex flex-col gap-2">
+                    <div className="space-y-5">
+                      <div className="rounded-2xl border border-azul-100 bg-gradient-to-br from-azul-50 via-white to-violeta-50 p-5">
+                        <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-azul-700">
+                          Administración de atención
+                        </p>
+                        <h3 className="text-lg font-bold text-navy-900">Elige una ventanilla</h3>
+                        <p className="mt-1 text-sm text-gris-500">
+                          Configura qué trámites puede atender cada puesto y quién lo opera.
+                        </p>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
                         {modulos.filter((m) => m.activo).map((m) => (
                           <button
                             key={m.id}
                             type="button"
                             onClick={() => void seleccionarModuloConfig(m.id)}
-                            className="flex items-center justify-between rounded-xl border border-gris-200 bg-white p-3 text-left hover:bg-azul-50 hover:border-azul-200 transition-colors"
+                            className="group flex min-h-24 items-center gap-4 rounded-2xl border border-gris-200 bg-white p-4 text-left shadow-sm transition-all duration-300 motion-reduce:transition-none hover:-translate-y-0.5 hover:border-azul-300 hover:bg-azul-50/60 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-500"
                           >
-                            <div>
-                              <div className="font-semibold text-gris-900">{m.codigo}</div>
-                              <div className="text-xs text-gris-500">{m.denominacion}</div>
-                            </div>
-                            <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
+                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-azul-100 text-lg font-bold text-azul-700 transition-colors duration-300 motion-reduce:transition-none group-hover:bg-azul-600 group-hover:text-white" aria-hidden="true">
+                              {m.codigo.match(/^V(\d+)$/i)?.[1] ?? '•'}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-bold text-gris-900">{nombreVentanilla(m.codigo)}</span>
+                            </span>
+                            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24" className="shrink-0 text-gris-400 transition-all duration-300 motion-reduce:transition-none group-hover:translate-x-1 group-hover:text-azul-600">
                               <path d="M0 0h24v24H0z" fill="none" />
                               <path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
                             </svg>
@@ -922,68 +937,104 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
+                    <div className="space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-azul-100 bg-azul-50/70 p-4">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wide text-azul-700">Ventanilla seleccionada</p>
+                          <p className="mt-0.5 text-lg font-bold text-navy-900">
+                            {nombreVentanilla(modulos.find((m) => m.id === configModuloId)?.codigo)}
+                          </p>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setConfigPasoLista(true)}
-                          className="flex items-center gap-1 text-sm text-azul-600 hover:text-azul-700"
+                          className="inline-flex items-center gap-2 rounded-lg border border-azul-200 bg-white px-3 py-2 text-sm font-semibold text-azul-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-azul-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-500"
                         >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
+                          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
                             <path d="M0 0h24v24H0z" fill="none" />
                             <path fill="currentColor" d="M12 4l1.41 1.41L7.83 11H20v2H7.83l5.58 5.59L12 20l-8-8z" />
                           </svg>
-                          Cambiar ventanilla
+                          Cambiar
                         </button>
-                        <span className="text-sm font-semibold text-gris-700">
-                          {modulos.find((m) => m.id === configModuloId)?.codigo}
-                        </span>
                       </div>
-                      <p className="text-sm text-gris-700">
-                        Selecciona los trámites que esta ventanilla puede atender. Si no seleccionas ninguno, atiende todos.
-                      </p>
-                      <div className="flex flex-col gap-2">
-                        {tramites.filter((t) => t.activo).map((t) => (
-                          <label key={t.id} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={configTramiteIds.includes(t.id)}
-                              onChange={(e) => {
-                                setConfigTramiteIds((prev) =>
-                                  e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id)
-                                )
-                              }}
-                            />
-                            {t.prefijo} — {t.denominacion}
-                          </label>
-                        ))}
+                      <div className="space-y-3">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-3">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-azul-100 text-azul-700" aria-hidden="true">
+                              <svg xmlns="http://www.w3.org/2000/svg" width="1.35em" height="1.35em" viewBox="0 0 24 24">
+                                <path fill="currentColor" d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m0 2v14h10V5zm2 3h6v2H9zm0 4h6v2H9z" />
+                              </svg>
+                            </span>
+                            <div>
+                              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-azul-700">Alcance de atención</p>
+                              <h3 className="mt-0.5 text-base font-bold text-gris-900">Trámites permitidos</h3>
+                              <p className="mt-0.5 text-sm text-gris-500">Elige cuáles puede atender esta ventanilla.</p>
+                            </div>
+                          </div>
+                          <span className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${configTramiteIds.length === 0 ? 'border-azul-200 bg-azul-50 text-azul-700' : 'border-gris-200 bg-white text-gris-700'}`}>
+                            <span className={`h-2 w-2 rounded-full ${configTramiteIds.length === 0 ? 'bg-azul-500' : 'bg-gris-400'}`} aria-hidden="true" />
+                            {configTramiteIds.length === 0
+                              ? 'Todos los trámites'
+                              : `${configTramiteIds.length} ${configTramiteIds.length === 1 ? 'trámite seleccionado' : 'trámites seleccionados'}`}
+                          </span>
+                        </div>
+                        <div className="grid max-h-64 gap-2 overflow-y-auto rounded-2xl border border-gris-200 bg-gris-50/70 p-2.5 sm:grid-cols-2">
+                          {tramites.some((t) => t.activo) ? (
+                            tramites.filter((t) => t.activo).map((t) => (
+                              <label key={t.id} className="group flex min-h-[72px] cursor-pointer items-center gap-3 rounded-xl border border-gris-200 bg-white p-3 text-sm shadow-sm transition-all duration-200 motion-reduce:transition-none hover:border-azul-200 hover:shadow-md has-[:checked]:border-azul-400 has-[:checked]:bg-azul-50/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-azul-500">
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-azul-100 text-xs font-extrabold tracking-wide text-azul-700">{t.prefijo}</span>{' '}
+                                <span className="min-w-0 flex-1 font-semibold leading-snug text-gris-800">{t.denominacion}</span>
+                                <input
+                                  type="checkbox"
+                                  checked={configTramiteIds.includes(t.id)}
+                                  onChange={(e) => {
+                                    setConfigTramiteIds((prev) =>
+                                      e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id)
+                                    )
+                                  }}
+                                  className="h-4 w-4 shrink-0 accent-azul-600"
+                                />
+                              </label>
+                            ))
+                          ) : (
+                            <p className="col-span-full px-3 py-6 text-center text-sm text-gris-500">No hay trámites activos para configurar.</p>
+                          )}
+                        </div>
+                        <div className="flex items-start gap-3 rounded-xl border border-azul-100 bg-azul-50/70 px-4 py-3">
+                          <svg className="mt-0.5 shrink-0 text-azul-600" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1.1em" height="1.1em" viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20m0 4a1.25 1.25 0 1 1 0 2.5A1.25 1.25 0 0 1 12 6m1.5 12h-3v-1.5h.75v-4h-.75V11h2.25v5.5h.75z" />
+                          </svg>
+                          <p className="text-xs leading-relaxed text-azul-700">
+                            Si no seleccionas ningún trámite, la ventanilla podrá atenderlos todos.
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col-reverse gap-3 border-t border-gris-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                         <button
                           type="button"
                           onClick={() => void abrirModalAsignarUsuario()}
-                          className="flex items-center gap-1 rounded-lg border border-violeta-200 bg-violeta-50 px-4 py-2 text-sm font-medium text-violeta-700 hover:bg-violeta-100"
+                          className="inline-flex items-center justify-center gap-2 rounded-lg border border-violeta-200 bg-violeta-50 px-4 py-2.5 text-sm font-semibold text-violeta-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-violeta-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violeta-500 focus-visible:ring-offset-2"
                         >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
+                          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
                             <path d="M0 0h24v24H0z" fill="none" />
                             <path fill="currentColor" d="M12 2a5 5 0 1 1-5 5a5 5 0 0 1 5-5m0 2a3 3 0 1 0 3 3a3 3 0 0 0-3-3m0 4c-4.42 0-8 2.57-8 5.76V19h16v-5.24c0-3.19-3.58-5.76-8-5.76" />
                           </svg>
                           Asignar usuario
                         </button>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 sm:justify-end">
                           <button
                             type="button"
                             onClick={() => setModalConfigTramites(false)}
-                            className="rounded-lg border border-gris-200 bg-white px-4 py-2 text-sm font-medium text-gris-700"
+                            className="flex-1 rounded-lg border border-gris-200 bg-white px-4 py-2.5 text-sm font-semibold text-gris-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-gris-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gris-400 focus-visible:ring-offset-2 sm:flex-none"
                           >
                             Cancelar
                           </button>
                           <button
                             type="button"
                             onClick={() => void guardarConfigTramites()}
-                            className="boton-primario px-4 py-2 text-sm"
+                            className="boton-primario flex-1 px-5 py-2.5 text-sm transition-colors duration-300 motion-reduce:transition-none sm:flex-none"
                           >
-                            Guardar
+                            Guardar cambios
                           </button>
                         </div>
                       </div>
@@ -996,7 +1047,7 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
             {/* Sub-modal: Asignar usuario a ventanilla */}
             {createPortal(
               modalAsignarUsuario ? (
-                <Modal titulo={`Asignar usuario a ${modulos.find((m) => m.id === configModuloId)?.codigo}`} onCerrar={() => setModalAsignarUsuario(false)}>
+                <Modal titulo={`Asignar usuario a ${nombreVentanilla(modulos.find((m) => m.id === configModuloId)?.codigo)}`} onCerrar={() => setModalAsignarUsuario(false)}>
                   <p className="mb-4 text-sm text-gris-700">
                     Selecciona el usuario que será asignado a esta ventanilla. Si ya tiene otra, se reasignará.
                   </p>
@@ -1016,7 +1067,7 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                             type="button"
                             onClick={() => yaAsignado ? void desasignarUsuario(u.id) : void asignarUsuario(u.id)}
                             disabled={asignandoUsuario}
-                            className="flex items-center justify-between rounded-xl border border-gris-200 bg-white p-3 text-left hover:bg-azul-50 hover:border-azul-200 transition-colors disabled:opacity-50"
+                            className="flex items-center justify-between rounded-xl border border-gris-200 bg-white p-3 text-left hover:bg-azul-50 hover:border-azul-200 transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                           >
                             <div>
                               <div className="font-semibold text-gris-900">{nombreCompleto}</div>
@@ -1024,7 +1075,8 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                               <div className="text-xs text-gris-400">Rol: {u.rol}</div>
                               {tieneVentanilla && (
                                 <div className="text-xs text-azul-600 mt-1">
-                                  Ventanilla actual: {u.modulo_codigo} {u.modulo_denominacion}
+                                  {nombreVentanilla(u.modulo_codigo)}
+                                  {u.modulo_denominacion ? ` · ${u.modulo_denominacion}` : ''}
                                 </div>
                               )}
                             </div>
@@ -1220,14 +1272,26 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                                 disabled={ocupado || !periodoAbierto}
                                 aria-pressed={seleccionado}
                                 className={[
-                                  'aspect-square rounded-2xl border-2 bg-white p-3 text-center',
+                                  'relative aspect-square rounded-2xl border-2 border-transparent bg-white p-3 text-center',
                                   'flex flex-col items-center justify-center gap-2',
-                                  'transition duration-200 disabled:opacity-50',
+                                  'transition-shadow duration-200 disabled:opacity-50',
                                   seleccionado
-                                    ? 'border-azul-500 shadow-[0_0_0_4px_rgba(59,130,246,0.15),0_8px_24px_rgba(0,0,0,0.12)] -translate-y-0.5'
-                                    : 'border-transparent shadow-[0_8px_24px_rgba(0,0,0,0.10)] hover:-translate-y-0.5',
+                                    ? 'shadow-[0_0_0_4px_rgba(59,130,246,0.15),0_8px_24px_rgba(0,0,0,0.12)]'
+                                    : 'shadow-[0_8px_24px_rgba(0,0,0,0.10)]',
                                 ].join(' ')}
                               >
+                                {seleccionado && (
+                                  <motion.span
+                                    layoutId="selector-borde-tramite"
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-azul-500"
+                                    transition={{
+                                      layout: reducirMovimiento
+                                        ? { duration: 0 }
+                                        : { type: 'spring', stiffness: 500, damping: 38 },
+                                    }}
+                                  />
+                                )}
                                 <span
                                   className={[
                                     'flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold',

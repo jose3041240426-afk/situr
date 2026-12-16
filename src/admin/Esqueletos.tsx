@@ -27,56 +27,97 @@ function Titulo() {
 }
 
 /* --------------------------------------------------------------- Perfil -- */
-/*
- * La ficha de la cuenta: una cabecera con el rostro a la izquierda y el
- * nombre a la derecha, y debajo las tarjetas de datos. El círculo del
- * avatar se imita con un bloque redondo del mismo tamaño (`size-32`).
- */
+/** Esqueleto de la cuadrícula modular de la ficha del operador. */
 function EsqueletoPerfil() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-live="polite">
+    <div
+      className="grid gap-3 rounded-[30px] border border-azul-100 bg-azul-50 p-3 sm:gap-4 sm:p-4 lg:grid-cols-12 lg:p-5"
+      aria-busy="true"
+      aria-live="polite"
+    >
       <span className="sr-only">Cargando la ficha de la cuenta…</span>
 
-      <section className="tarjeta overflow-hidden" aria-hidden="true">
-        <div className="flex flex-col items-center gap-4 px-5 py-6 sm:flex-row sm:items-center sm:gap-5">
-          <div className="esqueleto-bloque size-32 rounded-[22.5%]" />
-          <div className="w-full min-w-0 flex-1">
-            <div className="esqueleto-bloque h-8 w-64 rounded" />
-            <div className="esqueleto-bloque mt-2 h-4 w-40 rounded" />
-            <div className="mt-3 flex gap-2">
-              <div className="esqueleto-bloque h-6 w-28 rounded-full" />
-              <div className="esqueleto-bloque h-6 w-40 rounded-full" />
-            </div>
-          </div>
+      <div
+        className="flex flex-col items-center gap-5 rounded-[26px] bg-azul-600 p-6 sm:flex-row sm:p-8 lg:col-span-6"
+        aria-hidden="true"
+      >
+        <div className="esqueleto-bloque esqueleto-bloque-perfil size-32 shrink-0 rounded-[22.5%]" />
+        <div className="w-full min-w-0 flex-1">
+          <div className="esqueleto-bloque esqueleto-bloque-perfil h-3 w-36 rounded" />
+          <div className="esqueleto-bloque esqueleto-bloque-perfil mt-3 h-8 w-64 max-w-full rounded" />
+          <div className="esqueleto-bloque esqueleto-bloque-perfil mt-2 h-4 w-40 rounded" />
+          <div className="esqueleto-bloque esqueleto-bloque-perfil mt-5 h-3 w-56 max-w-full rounded" />
+        </div>
+      </div>
+
+      <div
+        className="flex min-h-40 flex-col justify-between gap-4 rounded-[26px] bg-white p-5 lg:col-span-3"
+        aria-hidden="true"
+      >
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-3 w-20 rounded" />
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-8 w-32 rounded" />
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-12 w-full rounded-xl" />
+      </div>
+
+      <div
+        className="flex min-h-40 flex-col justify-between rounded-[26px] bg-navy-800 p-5 lg:col-span-3"
+        aria-hidden="true"
+      >
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-3 w-28 rounded" />
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-8 w-36 rounded" />
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-3 w-32 rounded" />
+      </div>
+
+      <section
+        className="overflow-hidden rounded-[26px] bg-white lg:col-span-7"
+        aria-hidden="true"
+      >
+        <div className="flex items-center gap-3 px-5 pt-5">
+          <div className="esqueleto-bloque esqueleto-bloque-perfil size-10 rounded-xl" />
+          <div className="esqueleto-bloque esqueleto-bloque-perfil h-4 w-40 rounded" />
+        </div>
+        <div className="grid gap-2.5 p-4 sm:grid-cols-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="esqueleto-bloque esqueleto-bloque-perfil h-16 rounded-2xl" />
+          ))}
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2" aria-hidden="true">
-        <section className="tarjeta overflow-hidden">
-          <div className="border-b border-gris-100 px-4 py-3">
-            <Titulo />
-          </div>
-          <div className="space-y-3 px-4 py-4">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex items-center justify-between gap-4">
-                <div className="esqueleto-bloque h-3 w-24 rounded" />
-                <div className="esqueleto-bloque h-4 w-40 rounded" />
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="tarjeta overflow-hidden">
-          <div className="border-b border-gris-100 px-4 py-3">
-            <Titulo />
-          </div>
-          <div className="space-y-3 px-4 py-4">
-            <div className="esqueleto-bloque h-6 w-48 rounded" />
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="esqueleto-bloque h-4 w-56 rounded" />
-            ))}
-          </div>
-        </section>
-      </div>
+      <section
+        className="overflow-hidden rounded-[26px] bg-navy-900 lg:col-span-5"
+        aria-hidden="true"
+      >
+        <div className="flex items-center gap-3 px-5 pt-5">
+          <div className="esqueleto-bloque esqueleto-bloque-perfil size-10 rounded-xl" />
+          <div className="esqueleto-bloque esqueleto-bloque-perfil h-4 w-40 rounded" />
+        </div>
+        <div className="space-y-3 p-5">
+          <div className="esqueleto-bloque esqueleto-bloque-perfil h-6 w-48 max-w-full rounded" />
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="esqueleto-bloque esqueleto-bloque-perfil h-10 rounded-xl" />
+          ))}
+        </div>
+      </section>
+
+      <section
+        className="rounded-[26px] bg-navy-800 p-5 lg:col-span-8"
+        aria-hidden="true"
+      >
+        <div className="flex items-center gap-3">
+          <div className="esqueleto-bloque esqueleto-bloque-perfil size-10 rounded-xl" />
+          <Titulo />
+        </div>
+        <div className="esqueleto-bloque esqueleto-bloque-perfil mt-5 h-40 rounded-2xl" />
+      </section>
+
+      <section
+        className="flex min-h-56 flex-col justify-between rounded-[26px] bg-azul-100 p-5 lg:col-span-4"
+        aria-hidden="true"
+      >
+        <div className="esqueleto-bloque esqueleto-bloque-perfil size-10 rounded-xl" />
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-6 w-40 max-w-full rounded" />
+        <div className="esqueleto-bloque esqueleto-bloque-perfil h-10 w-44 max-w-full rounded-full" />
+      </section>
     </div>
   )
 }
