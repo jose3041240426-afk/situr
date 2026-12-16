@@ -401,8 +401,20 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
       esRecepcion,
       esAgente: operador?.rol === 'AGENTE',
       puedeOperar,
-      // RF-026: la inscripción de MFA es obligatoria en el primer acceso.
-      mfaPendiente: Boolean(operador?.activo) && !operador?.mfaHabilitado,
+      /*
+       * RF-026: la inscripción de MFA es obligatoria en el primer acceso,
+       * pero SOLO para el rol Administrador. El resto de la gente (Recepción
+       * y Agentes) entra con su sola contraseña y puede activar el segundo
+       * factor cuando quiera, desde su ficha de perfil.
+       *
+       * `mfaRequerido` de abajo no se toca: en cuanto una cuenta tiene el
+       * factor inscrito, cada entrada pide el código. Así quien lo activa lo
+       * usa, y quien no lo activa no lo sufre.
+       */
+      mfaPendiente:
+        Boolean(operador?.activo) &&
+        !operador?.mfaHabilitado &&
+        operador?.rol === 'ADMINISTRADOR',
       // Y en cada acceso posterior hay que superar el segundo factor.
       mfaRequerido,
       factorMfa,

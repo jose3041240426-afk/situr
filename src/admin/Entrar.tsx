@@ -200,9 +200,9 @@ function InscripcionMFA() {
             Active la verificación en dos pasos
           </h1>
           <p className="mt-1 text-sm text-gris-700">
-            {operador?.nombres}, su cuenta todavía no tiene MFA. Es obligatorio en el
-            primer acceso (RF-026); con ello, las funciones privilegiadas quedan
-            habilitadas.
+            {operador?.nombres}, su cuenta todavía no tiene MFA. Como su rol es
+            Administrador, la verificación en dos pasos es obligatoria para él
+            (RF-026); con ello, las funciones privilegiadas quedan habilitadas.
           </p>
 
           <div className="mt-5">
