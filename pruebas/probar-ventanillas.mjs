@@ -14,7 +14,12 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
-const BASE = 'http://localhost:5173'
+/**
+ * La interfaz contra la que se prueba. Por defecto la local; `SITUR_BASE`
+ * la cambia a producción para comprobar el paquete ya desplegado. La base
+ * de datos es siempre la de `secretos.env`, así que el recorrido es el mismo.
+ */
+const BASE = process.env.SITUR_BASE || 'http://localhost:5173'
 const CORREO = 'prueba.config@catastro.durango.gob.mx'
 const CLAVE = 'Durango.Prueba.01'
 
