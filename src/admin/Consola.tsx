@@ -30,6 +30,8 @@ import {
   abrirPeriodo,
   cancelarTurno,
   configurarTramitesVentanilla,
+  crearVentanilla,
+  eliminarVentanilla,
   tramitesPermitidosModulo,
   cerrarPeriodo,
   formatearFecha,
@@ -154,6 +156,21 @@ export default function Consola() {
   const [configModuloId, setConfigModuloId] = useState('')
   const [configTramiteIds, setConfigTramiteIds] = useState<string[]>([])
   const [configPasoLista, setConfigPasoLista] = useState(true)
+  /**
+   * Qué se hace con las ventanillas en ese momento.
+   *
+   * «configurar» es el recorrido de siempre (elegir ventanilla → trámites);
+   * «crear» y «eliminar» son las otras dos opciones del mismo selector. El
+   * selector solo se ofrece a administradores: crear y eliminar son
+   * operaciones de catálogo y la RLS (`p_admin`) las rechazaría a cualquier
+   * otro rol — un botón que no puede funcionar no es una opción, es una
+   * trampa.
+   */
+  const [accionVentanilla, setAccionVentanilla] = useState<'configurar' | 'crear' | 'eliminar'>('configurar')
+  const [nuevaVentanilla, setNuevaVentanilla] = useState('')
+  const [guardandoVentanilla, setGuardandoVentanilla] = useState(false)
+  /** La ventanilla cuyo botón de borrado está en modo «¿de verdad?». */
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null)
   const [modalAsignarUsuario, setModalAsignarUsuario] = useState(false)
   const [usuariosAsignacion, setUsuariosAsignacion] = useState<UsuarioParaAsignacion[]>([])
   const [cargandoUsuarios, setCargandoUsuarios] = useState(false)
@@ -514,7 +531,70 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
     setConfigModuloId('')
     setConfigTramiteIds([])
     setConfigPasoLista(true)
+    setAccionVentanilla('configurar')
+    setNuevaVentanilla('')
+    setEliminandoId(null)
     setModalConfigTramites(true)
+  }
+
+  /**
+   * El código que le toca a la ventanilla nueva: el siguiente número libre.
+   *
+   * Se calcula con TODOS los módulos, incluidos los eliminados. Si se
+   * reutilizara el código de una ventanilla que ya existió, `uq_modulos_codigo`
+   * rechazaría el alta y el mensaje de Postgres no diría nada útil.
+   */
+  const siguienteCodigo = useMemo(() => {
+    const numeros = modulos
+      .map((m) => Number(m.codigo.match(/^V(\d+)$/i)?.[1] ?? 0))
+      .filter((n) => Number.isFinite(n))
+    return `V${(numeros.length ? Math.max(...numeros) : 0) + 1}`
+  }, [modulos])
+
+  async function manejarCrearVentanilla() {
+    const nombre = nuevaVentanilla.trim()
+    if (!nombre) {
+      setAviso({ tono: 'peligro', texto: 'Escribe el nombre de la ventanilla.' })
+      return
+    }
+    setGuardandoVentanilla(true)
+    try {
+      const creada = await crearVentanilla(siguienteCodigo, nombre)
+      setNuevaVentanilla('')
+      setAccionVentanilla('configurar')
+      setAviso({ tono: 'ok', texto: `${nombreVentanilla(creada.codigo)} creada.` })
+      await cargar()
+    } catch (e) {
+      setAviso({
+        tono: 'peligro',
+        texto: e instanceof ErrorSitur ? e.message : 'No se pudo crear la ventanilla.',
+      })
+    } finally {
+      setGuardandoVentanilla(false)
+    }
+  }
+
+  /**
+   * Eliminar pedida por la lista: el botón primero pasa a preguntar
+   * «¿de verdad?» (sin `confirm()` del navegador, como el resto del panel) y
+   * solo la segunda pulsación ejecuta.
+   */
+  async function manejarEliminarVentanilla(moduloId: string, codigo: string) {
+    setGuardandoVentanilla(true)
+    try {
+      await eliminarVentanilla(moduloId)
+      setEliminandoId(null)
+      setAviso({ tono: 'ok', texto: `${nombreVentanilla(codigo)} eliminada.` })
+      await cargar()
+    } catch (e) {
+      setEliminandoId(null)
+      setAviso({
+        tono: 'peligro',
+        texto: e instanceof ErrorSitur ? e.message : 'No se pudo eliminar la ventanilla.',
+      })
+    } finally {
+      setGuardandoVentanilla(false)
+    }
   }
 
   async function seleccionarModuloConfig(moduloId: string) {
@@ -909,32 +989,178 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                         <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-azul-700">
                           Administración de atención
                         </p>
-                        <h3 className="text-lg font-bold text-navy-900">Elige una ventanilla</h3>
+                        <h3 className="text-lg font-bold text-navy-900">
+                          {accionVentanilla === 'configurar'
+                            ? 'Elige una ventanilla'
+                            : accionVentanilla === 'crear'
+                              ? 'Crear ventanilla'
+                              : 'Eliminar ventanilla'}
+                        </h3>
                         <p className="mt-1 text-sm text-gris-500">
-                          Configura qué trámites puede atender cada puesto y quién lo opera.
+                          {accionVentanilla === 'configurar'
+                            ? 'Configura qué trámites puede atender cada puesto y quién lo opera.'
+                            : accionVentanilla === 'crear'
+                              ? 'Da de alta una ventanilla nueva; el sistema le asigna el siguiente número.'
+                              : 'La ventanilla deja de aparecer en la consola y en los catálogos. Su historial se conserva.'}
                         </p>
                       </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {modulos.filter((m) => m.activo).map((m) => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => void seleccionarModuloConfig(m.id)}
-                            className="group flex min-h-24 items-center gap-4 rounded-2xl border border-gris-200 bg-white p-4 text-left shadow-sm transition-all duration-300 motion-reduce:transition-none hover:-translate-y-0.5 hover:border-azul-300 hover:bg-azul-50/60 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-500"
-                          >
-                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-azul-100 text-lg font-bold text-azul-700 transition-colors duration-300 motion-reduce:transition-none group-hover:bg-azul-600 group-hover:text-white" aria-hidden="true">
-                              {m.codigo.match(/^V(\d+)$/i)?.[1] ?? '•'}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block font-bold text-gris-900">{nombreVentanilla(m.codigo)}</span>
-                            </span>
-                            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24" className="shrink-0 text-gris-400 transition-all duration-300 motion-reduce:transition-none group-hover:translate-x-1 group-hover:text-azul-600">
-                              <path d="M0 0h24v24H0z" fill="none" />
-                              <path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
-                            </svg>
-                          </button>
-                        ))}
-                      </div>
+
+                      {/*
+                        * Las dos operaciones de catálogo, en un selector para que
+                        * no se pierdan entre las tarjetas. Solo para
+                        * administradores: crear y eliminar los rechaza la RLS
+                        * (`p_admin`) y un botón que no puede funcionar no es una
+                        * opción, es una trampa.
+                        */}
+                      {esAdministrador && (
+                        <Campo etiqueta="Acción sobre las ventanillas" grupo>
+                          <Selector
+                            etiqueta="Acción sobre las ventanillas"
+                            valor={accionVentanilla}
+                            onCambiar={(valor) => {
+                              setAccionVentanilla(valor as 'configurar' | 'crear' | 'eliminar')
+                              setEliminandoId(null)
+                            }}
+                            opciones={[
+                              { valor: 'configurar', etiqueta: 'Configurar ventanilla' },
+                              { valor: 'crear', etiqueta: 'Crear ventanilla' },
+                              { valor: 'eliminar', etiqueta: 'Eliminar ventanilla' },
+                            ]}
+                          />
+                        </Campo>
+                      )}
+
+                      {accionVentanilla === 'crear' && (
+                        <div className="space-y-4 rounded-2xl border border-gris-200 bg-white p-4">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                            <div className="sm:w-36">
+                              <Campo etiqueta="Código">
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={siguienteCodigo}
+                                  aria-describedby="ayuda-codigo-ventanilla"
+                                  className="w-full rounded-xl border border-gris-200 bg-gris-50 px-3.5 py-2.5 font-mono text-sm text-gris-700 outline-none"
+                                />
+                              </Campo>
+                              <p id="ayuda-codigo-ventanilla" className="mt-1 text-xs text-gris-500">
+                                Siguiente disponible.
+                              </p>
+                            </div>
+                            <div className="flex-1">
+                              <Campo etiqueta="Nombre de la ventanilla">
+                                <input
+                                  type="text"
+                                  value={nuevaVentanilla}
+                                  onChange={(evento) => setNuevaVentanilla(evento.target.value)}
+                                  maxLength={120}
+                                  placeholder={`Módulo ${siguienteCodigo.replace(/^V/i, '').padStart(2, '0')} - Atención general`}
+                                  className="w-full rounded-xl border border-azul-200 bg-white px-3.5 py-2.5 text-sm text-navy-900 outline-none transition focus:border-azul-500 focus:ring-2 focus:ring-azul-500/25"
+                                />
+                              </Campo>
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setAccionVentanilla('configurar')}
+                              className="rounded-lg border border-gris-200 bg-white px-4 py-2.5 text-sm font-semibold text-gris-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-gris-50"
+                            >
+                              Volver
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void manejarCrearVentanilla()}
+                              disabled={guardandoVentanilla}
+                              className="boton-primario px-5 py-2.5 text-sm transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
+                            >
+                              {guardandoVentanilla ? 'Creando…' : 'Crear ventanilla'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {accionVentanilla === 'eliminar' && (
+                        <div className="space-y-3 rounded-2xl border border-gris-200 bg-white p-4">
+                          {modulos.filter((m) => m.activo).length === 0 ? (
+                            <p className="py-6 text-center text-sm text-gris-500">No hay ventanillas activas.</p>
+                          ) : (
+                            modulos.filter((m) => m.activo).map((m) => (
+                              <div
+                                key={m.id}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gris-200 bg-gris-50/60 p-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-gris-900">
+                                    {nombreVentanilla(m.codigo)}
+                                  </p>
+                                  <p className="truncate text-xs text-gris-500">{m.denominacion}</p>
+                                </div>
+                                {eliminandoId === m.id ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-semibold text-rojo-600">¿Eliminarla?</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => void manejarEliminarVentanilla(m.id, m.codigo)}
+                                      disabled={guardandoVentanilla}
+                                      className="rounded-lg bg-rojo-600 px-3 py-2 text-sm font-semibold text-white transition-colors duration-300 motion-reduce:transition-none hover:bg-rojo-700 disabled:opacity-50"
+                                    >
+                                      {guardandoVentanilla ? 'Eliminando…' : 'Sí, eliminar'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEliminandoId(null)}
+                                      disabled={guardandoVentanilla}
+                                      className="rounded-lg border border-gris-200 bg-white px-3 py-2 text-sm font-semibold text-gris-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-gris-50 disabled:opacity-50"
+                                    >
+                                      No
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEliminandoId(m.id)}
+                                    disabled={guardandoVentanilla}
+                                    className="rounded-lg border border-rojo-200 bg-white px-3 py-2 text-sm font-semibold text-rojo-600 transition-colors duration-300 motion-reduce:transition-none hover:bg-rojo-50 disabled:opacity-50"
+                                  >
+                                    Eliminar
+                                  </button>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+
+                      {accionVentanilla === 'configurar' && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {modulos.filter((m) => m.activo).length === 0 ? (
+                            <p className="col-span-full rounded-2xl border border-dashed border-gris-200 bg-gris-50/60 px-4 py-8 text-center text-sm text-gris-500">
+                              No hay ventanillas activas.
+                            </p>
+                          ) : (
+                            modulos.filter((m) => m.activo).map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => void seleccionarModuloConfig(m.id)}
+                                className="group flex min-h-24 items-center gap-4 rounded-2xl border border-gris-200 bg-white p-4 text-left shadow-sm transition-all duration-300 motion-reduce:transition-none hover:-translate-y-0.5 hover:border-azul-300 hover:bg-azul-50/60 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-500"
+                              >
+                                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-azul-100 text-lg font-bold text-azul-700 transition-colors duration-300 motion-reduce:transition-none group-hover:bg-azul-600 group-hover:text-white" aria-hidden="true">
+                                  {m.codigo.match(/^V(\d+)$/i)?.[1] ?? '•'}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block font-bold text-gris-900">{nombreVentanilla(m.codigo)}</span>
+                                </span>
+                                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24" className="shrink-0 text-gris-400 transition-all duration-300 motion-reduce:transition-none group-hover:translate-x-1 group-hover:text-azul-600">
+                                  <path d="M0 0h24v24H0z" fill="none" />
+                                  <path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
+                                </svg>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-5">

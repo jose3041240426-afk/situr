@@ -718,6 +718,64 @@ export async function tramitesPermitidosModulo(moduloId: string): Promise<string
   return rpc<string[]>('tramites_permitidos_modulo', { p_modulo_id: moduloId })
 }
 
+/**
+ * Crea una ventanilla.
+ *
+ * El `codigo` lo calcula la pantalla con la lista que ya tiene a mano
+ * (`V5`, `V6`…). La tabla lo pone único y además lleva un CHECK que solo
+ * admite `V<n>` o `M<nn>`, así que si dos administradores crean a la vez
+ * falla la restricción en vez de quedar dos iguales. La escritura va directa
+ * por RLS (`p_admin`), como el resto del catálogo: el DDL no expone RPC para
+ * dar de alta un módulo, porque un cambio de catálogo es configuración y no
+ * una operación de ventanilla.
+ */
+export async function crearVentanilla(codigo: string, denominacion: string): Promise<Modulo> {
+  const { data, error } = await supabase
+    .from('modulos')
+    .insert({ codigo, denominacion })
+    .select('*')
+    .single()
+  if (error) throw traducirError(error)
+  return data as Modulo
+}
+
+/**
+ * Elimina una ventanilla del sistema.
+ *
+ * NO es un `DELETE`: se pone `activo = false` y con eso desaparece de todo lo
+ * que se ve. `estado_ventanillas` filtra por `activo`, así que deja de salir
+ * en la consola, y tampoco aparece en la configuración ni en Catálogos. Lo que
+ * NO se toca es lo que ya pasó: `historial_turnos.modulo_id` sigue apuntando a
+ * ella, que es lo que sostiene la auditoría. Es el mismo criterio que RF-003
+ * aplica a los usuarios (no se borra físicamente lo que ya tuvo historial) y
+ * el que el propio esquema ya contempla con la columna `activo`.
+ *
+ * Se rechaza mientras esté en uso, porque el borrado lógico deja a la gente a
+ * la calle: con un operador asignado esa persona se quedaría sin ventanilla
+ * que operar, y con turnos en curso esos turnos quedarían sin a quién servir.
+ * Ambos casos se pueden arreglar antes desde la propia pantalla.
+ */
+export async function eliminarVentanilla(moduloId: string): Promise<void> {
+  const [operador, enCurso] = await Promise.all([
+    supabase.from('usuarios').select('id', { count: 'exact', head: true }).eq('modulo_id', moduloId),
+    supabase
+      .from('turnos')
+      .select('id', { count: 'exact', head: true })
+      .eq('modulo_id', moduloId)
+      .in('estado', ['ASIGNED', 'CALLED', 'SERVING']),
+  ])
+  if (operador.error) throw traducirError(operador.error)
+  if (enCurso.error) throw traducirError(enCurso.error)
+  if ((operador.count ?? 0) > 0) {
+    throw new ErrorSitur('Esa ventanilla tiene un operador asignado. Quítalo antes de eliminarla.')
+  }
+  if ((enCurso.count ?? 0) > 0) {
+    throw new ErrorSitur('Esa ventanilla tiene turnos en curso. Termínalos antes de eliminarla.')
+  }
+  const { error } = await supabase.from('modulos').update({ activo: false }).eq('id', moduloId)
+  if (error) throw traducirError(error)
+}
+
 export async function listarPeriodos(): Promise<PeriodoOperativo[]> {
   const { data, error } = await supabase
     .from('periodos_operativos')

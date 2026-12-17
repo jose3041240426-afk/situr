@@ -109,7 +109,7 @@ export default function Catalogos() {
             </ul>
           ) : (
             <ul className="divide-y divide-gris-100">
-              {modulos.map((m) => (
+              {modulos.filter((m) => m.activo).map((m) => (
                 <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-navy-800">

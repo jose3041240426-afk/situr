@@ -195,7 +195,7 @@ export default function GestionUsuarios() {
                 onCambiar={setModuloElegido}
                 opciones={[
                   { valor: '', etiqueta: 'Sin módulo (elige el primero activo)' },
-                  ...modulos.map((m) => ({
+                  ...modulos.filter((m) => m.activo).map((m) => ({
                     valor: m.id,
                     etiqueta: `${nombreVentanilla(m.codigo)} — ${m.denominacion}${
                       m.estado !== 'ACTIVO' ? ` (${m.estado})` : ''

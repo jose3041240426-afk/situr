@@ -3393,8 +3393,9 @@ body {
 
 /* --- los hijos de .aviso-modal entran escalonados ----------------------- */
 
+/* Mismo `backwards` que la regla 1) de más abajo; ahí está el porqué. */
 .modal-caja .aviso-modal > * {
-  animation: modal-hijo-entra 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: modal-hijo-entra 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .modal-caja .aviso-modal > *:nth-child(1) { animation-delay: 100ms; }
@@ -3402,6 +3403,13 @@ body {
 .modal-caja .aviso-modal > *:nth-child(3) { animation-delay: 220ms; }
 .modal-caja .aviso-modal > *:nth-child(4) { animation-delay: 280ms; }
 
+/*
+ * El valor final solo importa mientras la animación corre: cuando termina,
+ * el elemento vuelve a su valor base. Quien evita que quede un `transform`
+ * de identidad colgado (y con él un contexto de apilado fantasma) es el
+ * `fill-mode: backwards` de las reglas que aplican estos keyframes; el
+ * porqué está explicado más abajo, en la regla 1) «Selector común».
+ */
 @keyframes modal-hijo-entra {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -3501,11 +3509,28 @@ body {
 
 /* ---------------------------------------------------------------------------
    1) Selector común: A + B + el caso específico del modal de «Avisar»
+
+   `backwards` y NO `both`.
+
+   Con `both` el estado final de la animación sigue aplicado DESPUÉS de
+   terminar, y su `transform: translateY(0)` —identidad, pero identidad al
+   fin— deja un contexto de apilado en cada hijo del cuerpo del modal. Eso
+   encerraba el `z-index` de los descendientes que llevan uno propio: la
+   lista del Selector propio, que va con 70, se quedaba atrapada dentro de
+   su bloque y las tarjetas siguientes (hermanas posteriores, cada una con
+   su propio contexto de apilado por esta misma animación) se pintaban por
+   encima. La lista se veía por debajo de las tarjetas y no había manera de
+   clicar una opción.
+
+   `backwards` conserva lo único que importa —que el hijo no parpadee desde
+   su valor base mientras espera su `animation-delay`— y al terminar el
+   elemento vuelve a no tener `transform`, o sea, a no ser contexto de
+   apilado. Visualmente es idéntico: el `to` es exactamente el valor base.
    --------------------------------------------------------------------------- */
 .modal-caja > div:nth-child(2) > :only-child > *,
 .modal-caja > div:nth-child(2) > :not(:only-child),
 .modal-caja .aviso-modal > * {
-  animation: modal-hijo-entra 280ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  animation: modal-hijo-entra 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards !important;
   animation-delay: var(--retraso-modal, 0ms) !important;
 }
 
