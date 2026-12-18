@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import BotonLlamar from '../components/BotonLlamar'
 import { estadoVentanillas, solicitarTurnoVentanilla, llamarTurnoAsignado, repetirLlamada, iniciarAtencion, finalizarTurno, cancelarTurno, omitirTurno, solicitarTransferencia, programarAvisoSiguiente, opcionesAviso, proponerSiguienteTurno } from '../lib/rpc'
@@ -6,11 +6,11 @@ import type { RespuestaEstadoVentanillas, Ventanilla, FilaColaVentanilla, TurnoA
 import { supabase } from '../lib/supabase'
 import { useTransferencias } from '../lib/transferencias'
 import { AlertBanner } from '../components/ui/alert-banner'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 
 const ESTADO_COLOR: Record<string, string> = {
-  DISPONIBLE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  ATENDIENDO: 'bg-amber-50 text-amber-700 border-amber-200',
+  DISPONIBLE: 'bg-azul-100 text-azul-700 border-azul-500',
+  ATENDIENDO: 'bg-azul-500 text-white border-azul-500',
 }
 
 const ESTADO_TEXTO: Record<string, string> = {
@@ -19,6 +19,8 @@ const ESTADO_TEXTO: Record<string, string> = {
 }
 
 export default function ColaVentanillas() {
+  const reducirMovimiento = useReducedMotion()
+  const colaScrollRef = useRef<HTMLDivElement>(null)
   const [datos, setDatos] = useState<RespuestaEstadoVentanillas | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -88,9 +90,9 @@ export default function ColaVentanillas() {
          * turno (mig 61): así también sale cuando el reparto es automático,
          * que es justo cuando antes se retrasaba hasta un minuto.
          */
-        setAviso(`Turno ${r.codigo_turno} asignado a la ventanilla.`)
+        setAviso('Turno asignado a la ventanilla.')
       } else {
-        setAviso(r.motivo || 'La ventanilla sigue en la cola.')
+        setAviso('No fue posible asignar un turno ahora. La ventanilla permanece en la cola de espera.')
       }
       await cargar()
     } catch (e) {
@@ -134,7 +136,7 @@ export default function ColaVentanillas() {
        * también el navegador, el ciudadano recibiría dos alertas, porque el
        * Service Worker usa `renotify: true`.
        */
-      setAviso(`Turno ${modalTurno.turno_codigo} llamado.`)
+      setAviso('Turno llamado.')
       // Iniciar timer de 15 minutos para el aviso
       setTimerSegundos(15 * 60)
       setTimerActivo(true)
@@ -163,7 +165,7 @@ export default function ColaVentanillas() {
     setAccionando(true)
     try {
       await repetirLlamada(modalTurno.turno_id)
-      setAviso(`Llamada repetida para ${modalTurno.turno_codigo}.`)
+      setAviso('Llamada repetida.')
       /*
        * El timer «Aviso al siguiente en» es del aviso programado a la cola,
        * no del repetir: no se reactiva aquí, para no confundir.
@@ -181,7 +183,7 @@ export default function ColaVentanillas() {
     setAccionando(true)
     try {
       await iniciarAtencion(modalTurno.turno_id)
-      setAviso(`Atención iniciada para ${modalTurno.turno_codigo}.`)
+      setAviso('Atención iniciada.')
       cerrarModal()
       await cargar()
     } catch (e) {
@@ -196,7 +198,7 @@ export default function ColaVentanillas() {
     setAccionando(true)
     try {
       await finalizarTurno(modalTurno.turno_id)
-      setAviso(`Turno ${modalTurno.turno_codigo} finalizado.`)
+      setAviso('Turno finalizado.')
       setTimerActivo(false)
       cerrarModal()
       await cargar()
@@ -234,7 +236,7 @@ export default function ColaVentanillas() {
     setAccionando(true)
     try {
       await omitirTurno(modalTurno.turno_id, 'Omitido por el operador')
-      setAviso(`Turno ${modalTurno.turno_codigo} omitido.`)
+      setAviso('Turno omitido.')
       setTimerActivo(false)
       cerrarModal()
       await cargar()
@@ -250,7 +252,7 @@ export default function ColaVentanillas() {
     setAccionando(true)
     try {
       await cancelarTurno(modalTurno.turno_id, 'Eliminado por operador')
-      setAviso(`Turno ${modalTurno.turno_codigo} eliminado.`)
+      setAviso('Turno eliminado.')
       setTimerActivo(false)
       setModalEliminar(false)
       cerrarModal()
@@ -272,7 +274,7 @@ export default function ColaVentanillas() {
         setAviso(`Solicitud de transferencia enviada. La ventanilla destino debe aceptarla.`)
         cerrarModal()
       } else {
-        setAviso(r.motivo || 'No se pudo solicitar la transferencia.')
+        setAviso('No fue posible solicitar la transferencia. Revisa el estado del turno e inténtalo de nuevo.')
       }
       await cargar()
     } catch (e) {
@@ -308,7 +310,7 @@ export default function ColaVentanillas() {
           {aviso && (
             <div className="fixed left-1/2 top-4 z-[9999] w-full max-w-2xl -translate-x-1/2 px-4">
               <AlertBanner
-                variant={aviso.toLowerCase().includes('no se pudo') ? 'destructive' : 'success'}
+                variant={aviso.toLowerCase().includes('no se pudo') || aviso.toLowerCase().includes('debes atender los turnos en orden cronológico') ? 'destructive' : 'success'}
                 title={aviso}
                 onDismiss={() => setAviso(null)}
               />
@@ -325,23 +327,68 @@ export default function ColaVentanillas() {
         {cola.length === 0 ? (
           <p className="text-sm text-gris-500">No hay turnos pendientes.</p>
         ) : (
-          <div className="flex gap-3 overflow-x-auto pb-2">
-            {cola.map((t: FilaColaVentanilla) => (
-              <div
-                key={t.turno_id}
-                className="min-w-[150px] shrink-0 rounded-2xl border border-gris-200 bg-white p-3 shadow-sm"
-              >
-                <div className="text-xs text-gris-500">Turno {t.posicion}</div>
-                <div className="text-xs text-gris-600">{t.denominacion_tramite}</div>
-                <div className="text-lg font-bold text-gris-900">{t.codigo_turno}</div>
-                <div className="text-xs text-gris-500">
-                  {t.modulo_codigo ? nombreVentanilla(t.modulo_codigo) : 'Ventanilla por asignar'}
-                </div>
-                <span className="mt-1 inline-block rounded-full bg-gris-100 px-2 py-0.5 text-xs">
-                  {t.clave_tramite}
-                </span>
-              </div>
-            ))}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => colaScrollRef.current?.scrollBy({
+                left: -300,
+                behavior: reducirMovimiento ? 'auto' : 'smooth',
+              })}
+              className="flex-shrink-0 rounded-full bg-azul-500 p-2 text-white hover:bg-azul-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-700"
+              title="Ver turnos anteriores"
+              aria-label="Ver turnos anteriores"
+              aria-controls="cola-espera-operador"
+            >
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div
+              ref={colaScrollRef}
+              id="cola-espera-operador"
+              className="flex flex-1 gap-3 overflow-x-auto pb-2 scrollbar-hide"
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              role="region"
+              aria-label="Cola de espera de turnos"
+              tabIndex={0}
+            >
+              <AnimatePresence initial={false}>
+                {cola.map((t: FilaColaVentanilla) => (
+                  <motion.div
+                    key={t.turno_id}
+                    layout={!reducirMovimiento}
+                    initial={reducirMovimiento ? false : { opacity: 0, x: 18, scale: 0.98 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, x: -12, scale: 0.98 }}
+                    transition={reducirMovimiento
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 420, damping: 34 }}
+                    className="min-w-[150px] shrink-0 rounded-2xl border border-gris-200 bg-white p-3 shadow-sm"
+                  >
+                    <div className="text-xs text-gris-500">Turno {t.posicion}</div>
+                    <div className="text-xs text-gris-600">{t.denominacion_tramite}</div>
+                    <div className="text-lg font-bold text-gris-900">{t.codigo_turno}</div>
+                    <div className="text-xs text-gris-500">
+                      {t.modulo_codigo ? nombreVentanilla(t.modulo_codigo) : 'Ventanilla por asignar'}
+                    </div>
+                    <span className="mt-1 inline-block rounded-full bg-gris-100 px-2 py-0.5 text-xs">
+                      {t.clave_tramite}
+                    </span>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+            <button
+              type="button"
+              onClick={() => colaScrollRef.current?.scrollBy({
+                left: 300,
+                behavior: reducirMovimiento ? 'auto' : 'smooth',
+              })}
+              className="flex-shrink-0 rounded-full bg-azul-500 p-2 text-white hover:bg-azul-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-700"
+              title="Ver siguientes turnos"
+              aria-label="Ver siguientes turnos"
+              aria-controls="cola-espera-operador"
+            >
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
           </div>
         )}
       </section>
@@ -361,7 +408,7 @@ export default function ColaVentanillas() {
                 )}
               </div>
               <span
-                className={`rounded-full border px-3 py-1 text-xs font-medium ${ESTADO_COLOR[v.estado_con_turno]}`}
+                className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-medium ${ESTADO_COLOR[v.estado_con_turno]}`}
               >
                 {ESTADO_TEXTO[v.estado_con_turno]}
               </span>
@@ -369,26 +416,48 @@ export default function ColaVentanillas() {
 
             {v.turnos_asignados && v.turnos_asignados.length > 0 ? (
               <div className="flex flex-1 flex-col gap-2">
-                {v.turnos_asignados.map((t: TurnoAsignado) =>
-                  v.es_mia ? (
+                {v.turnos_asignados.map((t: TurnoAsignado, indice: number) => {
+                  const esPrimero = indice === 0
+                  const puedeAbrir = esPrimero || t.turno_estado === 'CALLED' || t.turno_estado === 'SERVING'
+                  const primero = v.turnos_asignados?.[0]
+
+                  return v.es_mia ? (
                     <button
                       key={t.turno_id}
                       type="button"
                       onClick={() => {
+                        if (!puedeAbrir) {
+                          setAviso('Debes atender los turnos en orden cronológico. Completa el primero antes de elegir otro.')
+                          return
+                        }
                         setModalTurno(t)
                         setModalVentanilla(v)
                         setTimerSegundos(0)
                         setTimerActivo(false)
                       }}
-                      className="turno-entrada w-full text-left rounded-xl bg-gris-50 p-3 cursor-pointer hover:bg-gris-100 transition-colors duration-300 motion-reduce:transition-none"
+                      aria-label={puedeAbrir
+                        ? `Abrir turno ${t.turno_codigo}${esPrimero ? ', primero en orden' : ', atención activa'}`
+                        : `Aviso para el turno ${t.turno_codigo}: primero debe completar ${primero?.turno_codigo}`}
+                      title={!puedeAbrir ? 'Atiende primero el turno que encabeza la cola' : undefined}
+                      className="turno-entrada w-full cursor-pointer rounded-xl bg-gris-50 p-3 text-left transition-colors duration-300 hover:bg-gris-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-500 motion-reduce:transition-none"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="text-xl font-bold text-gris-900">{t.turno_codigo}</div>
                           {t.turno_denominacion_tramite && (
                             <div className="text-xs text-gris-600">{t.turno_denominacion_tramite}</div>
                           )}
+                          {!esPrimero && t.turno_estado === 'ASIGNED' && (
+                            <div className="mt-1 text-xs text-gris-500">
+                              Después de {primero?.turno_codigo}
+                            </div>
+                          )}
                         </div>
+                        <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${
+                          esPrimero ? 'bg-azul-100 text-azul-700' : 'bg-gris-200 text-gris-600'
+                        }`}>
+                          {esPrimero ? 'PRIMERO' : `ORDEN ${indice + 1}`}
+                        </span>
                       </div>
                     </button>
                   ) : (
@@ -403,7 +472,7 @@ export default function ColaVentanillas() {
                       </div>
                     </div>
                   )
-                )}
+                })}
               </div>
             ) : (
               <p className="flex-1 text-sm text-gris-500">Sin turno asignado.</p>

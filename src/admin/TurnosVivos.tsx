@@ -41,14 +41,10 @@ const C = {
 
 const font = 'Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif'
 
-/**
- * Cuántos turnos caben en la cola sin que el monitor tenga que hacer scroll.
- *
- * La pantalla no se desplaza a propósito: está en un monitor fijo y un scroll
- * escondería turnos sin que nadie lo note. Con dos columnas de cinco, diez
- * caben con holgura en 768 px de alto.
- */
+/** Número de turnos de la consulta inicial antes de cargar el resto de la cola. */
 const VISIBLES = 10
+const VISIBLES_PANTALLA_COMPLETA = 12
+const ALTURA_PANTALLA_COMPLETA = 760
 
 /**
  * Ticket individual — glass por defecto, gradiente azul si es el siguiente.
@@ -255,7 +251,10 @@ export default function TurnosVivos() {
 
   const cargar = useCallback(async () => {
     try {
-      const [cola, ultimoTurno] = await Promise.all([colaEnVivo(VISIBLES), ultimoTurnoEmitido()])
+      const [colaInicial, ultimoTurno] = await Promise.all([colaEnVivo(VISIBLES), ultimoTurnoEmitido()])
+      const cola = colaInicial.total > colaInicial.filas.length
+        ? await colaEnVivo(colaInicial.total)
+        : colaInicial
       setFilas(cola.filas)
       setTotal(cola.total)
       // Si se emitió un turno nuevo, el QR vuelve al último emitido por defecto
@@ -283,8 +282,8 @@ export default function TurnosVivos() {
    * Pulsa un turno de la lista: el panel del QR pasa a mostrar ese.
    *
    * El token se pide en ese momento y no al cargar la cola: pedir el token de
-   * las diez filas visibles serían diez consultas para algo que solo se usa
-   * cuando alguien pulsa. Aquí es una, y solo cuando pulsa.
+   * cada fila serían muchas consultas para algo que solo se usa cuando alguien
+   * pulsa. Aquí es una, y solo cuando pulsa.
    */
   const elegirTurno = useCallback(async (t: FilaColaVivo) => {
     setElegido(t)
@@ -306,6 +305,9 @@ export default function TurnosVivos() {
    * calculó (`posicion_global`), así que aquí solo se busca cuál es.
    */
   const idSiguiente = filas.find((f) => f.posicion_global === 1)?.turno_id ?? null
+  const maximoVisible = window.innerHeight >= ALTURA_PANTALLA_COMPLETA
+    ? VISIBLES_PANTALLA_COMPLETA
+    : VISIBLES
 
   /*
    * Lo que se ve en el panel: el turno elegido, o el último emitido si no
@@ -381,13 +383,13 @@ export default function TurnosVivos() {
       <div className="flex-1 flex min-h-0 gap-6" style={{ flex: 1 }}>
         {/* COLA — contenedor glass */}
         <div
-          className="flex-1 flex flex-col rounded-3xl p-5 gap-4"
-          style={{ background: C.glass, border: `1px solid ${C.glassLine}` }}
+          className="turnos-vivos-cola flex-1 flex flex-col rounded-3xl p-5 gap-4"
+          style={{ background: C.glass, border: `1px solid ${C.glassLine}`, minHeight: 0 }}
         >
           <div className="flex items-center justify-between px-2">
             <div style={{ fontSize: 22, fontWeight: 700 }}>Turnos a continuación</div>
             <div style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>
-              {total > 0 ? `Próximos ${Math.min(total, VISIBLES)} de ${total}` : 'Sin turnos en espera'}
+              {total > 0 ? `Próximos ${Math.min(total, maximoVisible)} de ${total}` : 'Sin turnos en espera'}
             </div>
           </div>
 
@@ -417,7 +419,10 @@ export default function TurnosVivos() {
             </div>
           ) : (
             <div
-              className="flex-1"
+              className="turnos-vivos-lista flex-1"
+              role="region"
+              aria-label="Cola de turnos en espera"
+              tabIndex={0}
               style={{
                 display: 'grid',
                 /*

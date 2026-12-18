@@ -7,10 +7,8 @@
  * pantalla real, con los datos que el sistema acaba de crear.
  *
  * Qué deja:
- *   ../tutorial/capturas/NN-slug.png   una imagen por paso
- *   ../tutorial/pasos.json              el manifiesto (titulo, texto, archivo)
- *   ../tutorial/TUTORIAL.md             el tutorial
- *   ../tutorial/TUTORIAL.pdf            el tutorial en PDF
+ *   docs/capturas/manual/NN-slug.png    una imagen por paso
+ *   pasos.json                          manifiesto temporal del recorrido
  *
  * El PDF pone el texto a la izquierda y la imagen a la derecha, DOS pasos
  * por hoja, y cada paso entero en una sola hoja: la descripción y su
@@ -32,7 +30,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -51,17 +48,7 @@ const arg = (n, d) =>
 const urlBase = arg('url', 'http://127.0.0.1:5173')
 const baseDatos = arg('base', 'situr_tutorial')
 const destino = path.resolve(arg('carpeta', path.join(proyecto, 'tutorial')))
-const capturas = path.join(destino, 'capturas')
-
-function leerEnv(clave) {
-  try {
-    const env = readFileSync(path.join(raiz, '.env.local'), 'utf8')
-    const m = env.match(new RegExp(`^${clave}=(.*)$`, 'm'))
-    return m ? m[1].trim() : null
-  } catch {
-    return null
-  }
-}
+const capturas = path.resolve(arg('capturas', path.join(destino, 'capturas')))
 
 function rutaChromium() {
   for (const c of [
@@ -81,10 +68,12 @@ if (!chrome) {
   process.exit(2)
 }
 
-const correo = leerEnv('SITUR_ADMIN_EMAIL') ?? 'admin@situr.local'
-const clave = leerEnv('SITUR_ADMIN_PASSWORD') ?? 'situr-admin-2026'
-const correoAgente = leerEnv('SITUR_AGENT_EMAIL') ?? 'agente@situr.local'
-const claveAgente = leerEnv('SITUR_AGENT_PASSWORD') ?? 'situr-agente-2026'
+const correo = process.env.SITUR_ADMIN_EMAIL ?? 'admin@situr.local'
+const clave = process.env.SITUR_ADMIN_PASSWORD ?? 'situr-admin-2026'
+const correoAgente = process.env.SITUR_AGENT_EMAIL ?? 'agente@situr.local'
+const claveAgente = process.env.SITUR_AGENT_PASSWORD ?? 'situr-agente-2026'
+const correoRecepcion = process.env.SITUR_RECEPTION_EMAIL ?? 'recepcion@situr.local'
+const claveRecepcion = process.env.SITUR_RECEPTION_PASSWORD ?? 'situr-recepcion-2026'
 
 /*
  * El recorrido tiene que empezar de una base limpia: si ya hay un periodo
@@ -254,6 +243,84 @@ async function quitarMarcas(pagina) {
 }
 
 /**
+ * Evita que una captura publique un QR/credencial utilizable.
+ * El DOM se restaura enseguida: el recorrido aún necesita el token ficticio
+ * para verificar el portal ciudadano.
+ */
+async function ocultarQrsParaCaptura(pagina) {
+  await pagina.evaluate(() => {
+    const selectores = 'img[alt*="QR" i], svg[aria-label*="QR" i], canvas[aria-label*="QR" i]'
+    const elementos = Array.from(document.querySelectorAll(selectores))
+    const registros = []
+
+    elementos.forEach((elemento, indice) => {
+      const rect = elemento.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+
+      const vecino = elemento.nextElementSibling
+      const marcador = document.createElement('span')
+      marcador.dataset.siturQrOculto = String(indice)
+      marcador.textContent = 'QR demostrativo · contenido oculto'
+      marcador.style.cssText =
+        `display:inline-flex;align-items:center;justify-content:center;` +
+        `width:${Math.round(rect.width)}px;height:${Math.round(rect.height)}px;` +
+        `padding:8px;box-sizing:border-box;text-align:center;` +
+        `border:2px dashed #2457a7;border-radius:12px;background:#f1f6ff;` +
+        `color:#12345b;font:600 12px/1.35 system-ui,sans-serif;`
+
+      registros.push({
+        elemento,
+        estilo: elemento.getAttribute('style'),
+        alt: elemento.getAttribute('alt'),
+        aria: elemento.getAttribute('aria-label'),
+        vecino,
+        htmlVecino: vecino?.innerHTML ?? null,
+        marcador,
+      })
+      elemento.style.display = 'none'
+      elemento.after(marcador)
+      if (vecino && vecino.tagName === 'P' && vecino.textContent.trim()) {
+        vecino.textContent = 'Token demostrativo oculto'
+      }
+    })
+
+    for (const secreto of Array.from(document.querySelectorAll('p.font-mono'))) {
+      registros.push({
+        elemento: secreto,
+        htmlSecreto: secreto.innerHTML,
+        esSecreto: true,
+      })
+      secreto.textContent = 'Clave de demostración oculta'
+    }
+
+    window.__siturQrOcultos = registros
+  })
+}
+
+async function restaurarQrsTrasCaptura(pagina) {
+  await pagina.evaluate(() => {
+    const registros = window.__siturQrOcultos ?? []
+    for (const registro of registros) {
+      if (registro.esSecreto) {
+        registro.elemento.innerHTML = registro.htmlSecreto
+        continue
+      }
+      if (registro.estilo === null) registro.elemento.removeAttribute('style')
+      else registro.elemento.setAttribute('style', registro.estilo)
+      if (registro.alt === null) registro.elemento.removeAttribute('alt')
+      else registro.elemento.setAttribute('alt', registro.alt)
+      if (registro.aria === null) registro.elemento.removeAttribute('aria-label')
+      else registro.elemento.setAttribute('aria-label', registro.aria)
+      registro.marcador.remove()
+      if (registro.vecino && registro.htmlVecino !== null) {
+        registro.vecino.innerHTML = registro.htmlVecino
+      }
+    }
+    delete window.__siturQrOcultos
+  })
+}
+
+/**
  * Fotografía un paso.
  *
  * `debeVerse` es el texto que TIENE que estar en la pantalla. Sin esta
@@ -267,7 +334,7 @@ async function quitarMarcas(pagina) {
  * pocos milisegundos y la foto tiene que cogerla ANTES (el portal del
  * ciudadano, que abre su modal de aviso 800 ms después de pintar).
  */
-async function capturar(pagina, slug, titulo, texto, debeVerse, marcas = [], respiro) {
+async function capturar(pagina, slug, titulo, texto, debeVerse, marcas = [], respiro, recorte) {
   if (debeVerse && process.env.SITUR_SIN_CHECK !== '1') {
     try {
       await pagina.getByText(debeVerse, { exact: false }).first().waitFor({
@@ -341,21 +408,24 @@ async function capturar(pagina, slug, titulo, texto, debeVerse, marcas = [], res
   for (const [objetivo, etiqueta] of marcas) await marcar(pagina, objetivo, etiqueta)
   // La captura se reintenta: si el renderizador se queda sin memoria a
   // media foto, antes que dejar el tutorial a medias se prueba otra vez.
+  await ocultarQrsParaCaptura(pagina)
   let capturada = false
-  for (let intento = 1; intento <= 4 && !capturada; intento++) {
-    try {
-      await pagina.screenshot({
-        path: path.join(capturas, archivo),
-        fullPage: false,
-        timeout: 25000,
-      })
-      capturada = true
-    } catch (e) {
-      if (intento === 4) throw e
-      await espera(1500)
+  try {
+    for (let intento = 1; intento <= 4 && !capturada; intento++) {
+      try {
+        const opciones = { path: path.join(capturas, archivo), timeout: 25000 }
+        if (recorte) await recorte.screenshot(opciones)
+        else await pagina.screenshot({ ...opciones, fullPage: false })
+        capturada = true
+      } catch (e) {
+        if (intento === 4) throw e
+        await espera(1500)
+      }
     }
+  } finally {
+    await restaurarQrsTrasCaptura(pagina).catch(() => undefined)
+    await quitarMarcas(pagina).catch(() => undefined)
   }
-  await quitarMarcas(pagina)
   pasos.push({ n, archivo, titulo, texto })
   console.log(`  ${String(n).padStart(2, '0')}  ${titulo}`)
   return archivo
@@ -513,20 +583,19 @@ await op.click('button[type=submit]')
 await op.waitForTimeout(3000)
 
 if (await op.locator('text=Configurar ahora').count()) {
+  await op.getByText('Configurar ahora', { exact: true }).click()
+  await op
+    .locator('img[alt="Código QR para la aplicación autenticadora"]')
+    .waitFor({ state: 'visible', timeout: 15000 })
   await capturar(
     op,
     'mfa',
-    'La verificación en dos pasos',
-    'La primera vez hay que inscribir el segundo factor: se pulsa ' +
-      '**«Configurar ahora»**, se escanea el QR con la aplicación de ' +
-      'autenticación y se teclea el código de seis dígitos. A partir de ' +
-      'ahí, cada acceso pide ese código además de la contraseña: una ' +
-      'contraseña robada no basta para emitir turnos.',
-    'Configurar ahora',
-    [[op.locator('text=Configurar ahora'), '«Configurar ahora»']],
+    'Inscribir el segundo factor de acceso',
+    'Se escanea el QR con una aplicación autenticadora y se introduce el ' +
+      'código vigente de seis dígitos. Para proteger la cuenta de prueba, ' +
+      'la captura sustituye tanto el QR como su clave secreta por avisos.',
+    'Código de 6 dígitos',
   )
-  await op.click('text=Configurar ahora')
-  await op.waitForTimeout(1800)
   await op.fill('input[inputmode=numeric]', '123456')
   await op.waitForFunction(
     () =>
@@ -572,6 +641,45 @@ if (await botonAbrir.count()) {
   )
 }
 
+await op.getByRole('button', { name: 'Configurar ventanillas' }).click()
+const dialogoVentanillas = op.getByRole('dialog')
+await dialogoVentanillas.getByRole('heading', { name: 'Elige una ventanilla' }).waitFor({
+  state: 'visible',
+  timeout: 15000,
+})
+await capturar(
+  op,
+  'configuracion-ventanillas',
+  'Configuración de ventanillas',
+  'La administración puede elegir una ventanilla y configurar sus trámites ' +
+    'o acceder a las acciones de alta y baja. Crear y eliminar requiere ' +
+    'verificación MFA reciente; el registro de historial se conserva.',
+  'Elige una ventanilla',
+)
+const selectorAccionVentanillas = op.getByRole('button', {
+  name: /^Acción sobre las ventanillas:/,
+})
+await selectorAccionVentanillas.click()
+await op.getByRole('option', { name: 'Crear ventanilla' }).click()
+await dialogoVentanillas.getByLabel('Nombre de la ventanilla').fill('Ventanilla de demostración')
+await op.getByRole('button', { name: 'Crear ventanilla', exact: true }).click()
+await dialogoVentanillas.getByRole('heading', { name: 'Autoriza crear la ventanilla' }).waitFor({
+  state: 'visible',
+  timeout: 15000,
+})
+await capturar(
+  op,
+  'mfa-alta-ventanilla',
+  'Verificación MFA para crear una ventanilla',
+  'Antes del alta, administración debe introducir un código TOTP vigente. ' +
+    'La demostración se detiene aquí: no se confirma ni persiste ningún cambio.',
+  'Autoriza crear la ventanilla',
+)
+await op.getByRole('button', { name: 'Volver', exact: true }).click()
+await op.waitForTimeout(250)
+await op.keyboard.press('Escape')
+await op.waitForTimeout(250)
+
 // ===========================================================================
 // 3. Emitir un turno y ver el boleto
 // ===========================================================================
@@ -588,6 +696,15 @@ await tramiteAlternativo.click()
 await op.waitForTimeout(300)
 await pulsar(op, 'Emitir turno')
 await op.waitForTimeout(2800)
+const token = (
+  await op
+    .locator('img[alt^="Código QR"]')
+    .locator('xpath=following-sibling::p[1]')
+    .innerText()
+).trim()
+const codigoTurno = (await op.locator('p.text-2xl.font-black').first().innerText()).trim()
+console.log(`      turno de demostración ${codigoTurno}`)
+
 await capturar(
   op,
   'emitir',
@@ -596,35 +713,11 @@ await capturar(
     '**«Emitir turno»**. La base numera el folio de forma atómica, así que dos ' +
     'ventanillas simultáneas no reparten el mismo número.',
   'TURNO EMITIDO',
-  [[op.locator('img[alt^="Código QR"]'), 'el QR que sale al emitir']],
 )
-
-const token = (
-  await op
-    .locator('img[alt^="Código QR"]')
-    .locator('xpath=following-sibling::p[1]')
-    .innerText()
-).trim()
-const codigoTurno = (await op.locator('p.text-2xl.font-black').first().innerText()).trim()
-console.log(`      turno ${codigoTurno}, token ${token.slice(0, 12)}…`)
-
-const leerPreferenciaAviso = () =>
-  Number(
-    consultar(
-      `SELECT preferencia_aviso_minutos FROM turnos WHERE token_publico = '${token}'`,
-    ),
-  )
-
-async function esperarPreferenciaAviso(minutos) {
-  for (let intento = 0; intento < 30; intento++) {
-    if (leerPreferenciaAviso() === minutos) return
-    await espera(300)
-  }
-  throw new Error(`La preferencia de aviso no quedó en ${minutos} minutos.`)
-}
 
 // El boleto como se imprime.
 await op.emulateMedia({ media: 'print' })
+await op.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }))
 await op.waitForTimeout(600)
 await capturar(
   op,
@@ -635,7 +728,6 @@ await capturar(
     '/turno/{token} y no lleva ningún dato del ciudadano; el código es su ' +
     'credencial, y la nota lo dice.',
   'Turno emitido',
-  [[op.locator('img[alt^="Código QR"]'), 'el QR que se entrega']],
 )
 await op.emulateMedia({ media: 'screen' })
 await op.waitForTimeout(400)
@@ -749,8 +841,9 @@ await capturar(
 /*
   AUTORIZACIÓN DE AVISOS.
 
-  La aplicación solicita permiso con un único botón. Si se autoriza y la
-  suscripción se completa, se guarda una preferencia inicial de 15 minutos.
+  El arnés muestra la decisión opcional. No confirma el permiso del navegador
+  ni simula una suscripción; el envío push real requiere VAPID y un push
+  service, que no forman parte del entorno local.
 */
 await ciudad
   .getByRole('heading', { name: 'Necesitamos su autorización' })
@@ -759,44 +852,28 @@ await capturar(
   ciudad,
   'aviso-autorizacion',
   'Autorizar las notificaciones',
-  'Después de mostrar el turno, el portal solicita autorización para enviar ' +
-    'avisos. Si la suscripción se activa correctamente, la preferencia queda ' +
-    'en 15 minutos por defecto; no se piden nombre, correo ni teléfono.',
+  'Después de mostrar el turno, el portal permite autorizar avisos push. Es ' +
+    'opcional y no se solicita en frío; el ciudadano puede cerrar el diálogo ' +
+    'sin aceptar. La entrega requiere VAPID y un navegador compatible.',
   'Necesitamos su autorización',
   [[ciudad.getByRole('button', { name: 'Autorizar notificaciones' }), 'autorizar los avisos']],
 )
 
-await pulsar(ciudad, 'Autorizar notificaciones')
-await ciudad
-  .getByText('Cambiar preferencia de aviso', { exact: false })
-  .first()
-  .waitFor({ state: 'visible', timeout: 30000 })
-await esperarPreferenciaAviso(15)
+await ciudad.getByRole('button', { name: 'Cerrar' }).click()
+await ciudad.getByRole('button', { name: /Quiero que me avisen/ }).waitFor({
+  state: 'visible',
+  timeout: 10000,
+})
 await capturar(
   ciudad,
-  'preferencia-guardada',
-  'Preferencia de aviso guardada',
-  'La autorización guarda una preferencia inicial de **15 minutos**. El ' +
-    'botón **«Cambiar preferencia de aviso»** alterna entre 15 y 5 minutos; ' +
-    'el cambio se conserva con el turno.',
-  'Cambiar preferencia de aviso',
-  [[ciudad.locator('button:has-text("Cambiar preferencia de aviso")'), 'preferencia de aviso guardada']],
+  'avisos-pospuestos',
+  'Posponer avisos sin dar consentimiento',
+  'La persona puede cerrar este diálogo sin aceptar notificaciones. Si cambia ' +
+    'de opinión más tarde, **Quiero que me avisen** permite volver a abrir la ' +
+    'solicitud; no se registra una suscripción al posponerla.',
+  'Quiero que me avisen',
+  [[ciudad.getByRole('button', { name: /Quiero que me avisen/ }), 'aviso opcional']],
 )
-
-// La preferencia guardada evita que el modal se abra otra vez al recargar.
-await ciudad.reload({ waitUntil: 'domcontentloaded' })
-await ciudad
-  .getByText('Cambiar preferencia de aviso', { exact: false })
-  .first()
-  .waitFor({ state: 'visible', timeout: 25000 })
-await esperarPreferenciaAviso(15)
-await ciudad
-  .getByRole('heading', { name: 'Necesitamos su autorización' })
-  .waitFor({ state: 'detached', timeout: 5000 })
-
-// El control alterna directamente la preferencia, sin un segundo diálogo.
-await pulsar(ciudad, 'Cambiar preferencia de aviso')
-await esperarPreferenciaAviso(5)
 
 await ciudad.locator('button:has-text("Aviso de privacidad")').click()
 await ciudad.waitForTimeout(900)
@@ -909,9 +986,32 @@ await capturar(
   'Asignado — esperando llamada',
   [[botonLlamarTurno, '«Llamar turno»']],
 )
+
+const botonTransferirTurno = agente.locator('.icono-transferir').locator('xpath=..')
+await botonTransferirTurno.click()
+await agente.getByRole('heading', { name: 'Transferir turno' }).waitFor({
+  state: 'visible',
+  timeout: 10000,
+})
+await capturar(
+  agente,
+  'transferencia-turno',
+  'Solicitar transferencia a otra ventanilla',
+  'El agente revisa los destinos disponibles y elige una ventanilla con ' +
+    'capacidad. Este ejemplo enseña la confirmación antes de enviar la ' +
+    'solicitud; no se confirma ninguna transferencia.',
+  'Selecciona la ventanilla destino',
+)
+const dialogoTransferencia = agente
+  .locator('.modal-bg-entrada')
+  .filter({ has: agente.getByRole('heading', { name: 'Transferir turno' }) })
+await dialogoTransferencia.locator('button').first().evaluate((boton) => boton.click())
+await dialogoTransferencia.waitFor({ state: 'detached', timeout: 5000 })
+await agente.waitForTimeout(250)
+
 await botonLlamarTurno.click()
 await agente
-  .getByText(`Turno ${codigoTurno} llamado.`, { exact: false })
+  .getByText('Turno llamado.', { exact: true })
   .waitFor({ state: 'visible', timeout: 15000 })
 
 // ===========================================================================
@@ -969,7 +1069,7 @@ await capturar(
 )
 await botonIniciarAtencion.click()
 await agente
-  .getByText(`Atención iniciada para ${codigoTurno}.`, { exact: false })
+  .getByText('Atención iniciada.', { exact: true })
   .waitFor({ state: 'visible', timeout: 15000 })
 
 /*
@@ -1007,7 +1107,7 @@ await capturar(
 )
 await botonFinalizarTurno.click()
 await agente
-  .getByText(`Turno ${codigoTurno} finalizado.`, { exact: false })
+  .getByText('Turno finalizado.', { exact: true })
   .waitFor({ state: 'visible', timeout: 15000 })
 
 // ===========================================================================
@@ -1118,14 +1218,48 @@ await capturar(
   'Quién hizo qué, cuándo y por qué. **Arriba están los filtros**: la ' +
     'fecha del periodo y el código del turno. Cada turno tiene su ' +
     '**recorrido** en una línea de tiempo con sus transiciones, en orden, y ' +
-    'la página solo carga diez turnos de golpe —**«Mostrando 1–10 de 14»**— ' +
+    'la página solo carga diez turnos de golpe —**«Mostrando 1–10 de 13»**— ' +
     'porque con mil turnos el navegador no puede pedirlos todos.',
-  'turnos para hoy',
+  'turnos para todos los periodos',
   [
-    [hist.locator('input[type="date"]').first(), 'la fecha del periodo'],
+    [hist.locator('button[aria-haspopup="dialog"]').first(), 'el calendario del periodo'],
     [hist.locator('nav.paginador').first(), 'el paginador: hay más página'],
   ],
 )
+
+const botonCalendario = hist.locator('button[aria-haspopup="dialog"]').first()
+await botonCalendario.click()
+const panelCalendario = hist.locator('[id^="calendario-panel-"]')
+await panelCalendario.waitFor({ state: 'visible', timeout: 10000 })
+await hist.getByRole('button', { name: 'Mes anterior' }).waitFor({
+  state: 'visible',
+  timeout: 10000,
+})
+await capturar(
+  hist,
+  'calendario-historial',
+  'Elegir fecha en el calendario de Historial',
+  'El selector visual permite recorrer meses, elegir un día y quitar la fecha. ' +
+    'Las fechas futuras están deshabilitadas; las flechas y las teclas de ' +
+    'navegación permiten usarlo sin ratón.',
+  'diciembre de 2026',
+  [],
+  undefined,
+  panelCalendario,
+)
+await hist.getByRole('button', { name: 'Mes anterior' }).click()
+await capturar(
+  hist,
+  'calendario-mes-anterior',
+  'Cambiar de mes en el calendario',
+  'Los controles de mes cambian el calendario de forma animada, sin alterar ' +
+    'el filtro hasta seleccionar un día.',
+  '2026',
+  [],
+  undefined,
+  panelCalendario,
+)
+await hist.keyboard.press('Escape')
 
 // Se pasa a la segunda página: comprueba que el paginador no solo se pinta.
 await hist.locator('label[for="cola-pagina-2"]').click()
@@ -1134,7 +1268,7 @@ await capturar(
   'historial-pagina-2',
   'La segunda página del historial',
   'El paginador es de verdad: al elegir **«2»** la base devuelve el tramo ' +
-    'siguiente y el rótulo dice **«Mostrando 11–14 de 14»**. La consulta se ' +
+    'siguiente y el rótulo dice **«Mostrando 11–13 de 13»**. La consulta se ' +
     'hace en el servidor; al navegador solo le llegan las diez filas de la ' +
     'página que está viendo.',
   /Mostrando 11/,
@@ -1150,9 +1284,9 @@ await capturar(
   'El historial filtrado por código',
   `Se escribe **${codigoTurno}** en el campo de código y se pulsa ` +
     '**«Buscar»**: el historial se queda solo con ese turno y dice ' +
-    '**«1 turno para hoy»**. Sirve para responder a un ciudadano que ' +
+    '**un resultado para todos los periodos**. Sirve para responder a un ciudadano que ' +
     'llega a ventanilla preguntando qué pasó con su turno.',
-  'turno para hoy',
+  'turno para todos los periodos',
   [[hist.locator('button:has-text("Buscar")'), '«Buscar»']],
 )
 await hist.close().catch(() => undefined)
@@ -1182,6 +1316,14 @@ for (const [ruta, slug, titulo, texto, debe] of [
       'hacer: un supervisor no opera turnos.',
     'Personal con acceso',
   ],
+  [
+    '/admin/perfil',
+    'perfil',
+    'Mi perfil y la seguridad de la cuenta',
+    'El perfil reúne el rol, el alcance de permisos y la configuración MFA ' +
+      'de la cuenta autenticada.',
+    'Seguridad de la cuenta',
+  ],
 ]) {
   /*
     Cada pantalla en una PAGINA NUEVA: si el renderizador se queda sin
@@ -1194,8 +1336,43 @@ for (const [ruta, slug, titulo, texto, debe] of [
   await pantalla.close().catch(() => undefined)
 }
 
+// ==========================================================================
+// 12. Recepción: emisión y tablero en vivo
+// ==========================================================================
+const contextoRecepcion = await navegador.newContext({
+  viewport: { width: 1365, height: 900 },
+  deviceScaleFactor: 1,
+})
+const recepcion = await contextoRecepcion.newPage()
+await abrir(recepcion, '/admin')
+await recepcion.fill('input[type=email]', correoRecepcion)
+await recepcion.fill('input[type=password]', claveRecepcion)
+await recepcion.waitForTimeout(300)
+await recepcion.getByRole('button', { name: 'Entrar' }).click()
+await recepcion.waitForTimeout(1800)
+await abrir(recepcion, '/admin/recepcion')
+await capturar(
+  recepcion,
+  'recepcion',
+  'Recepción: emisión y seguimiento de la jornada',
+  'Recepción abre o cierra el periodo, emite turnos y revisa la atención ' +
+    'actual. Puede consultar el historial completo de turnos y periodos.',
+  'Emitir turno',
+)
+await abrir(recepcion, '/admin/turnos-vivos')
+await capturar(
+  recepcion,
+  'turnos-vivos',
+  'Tablero de turnos en vivo',
+  'Recepción puede dejar este tablero abierto para consultar el avance de ' +
+    'la cola. El panel tiene un espacio de altura estable y navegación ' +
+    'propia; el código QR de demostración se oculta en la captura.',
+  'Turnos en vivo',
+)
+await contextoRecepcion.close().catch(() => undefined)
+
 // ===========================================================================
-// 12. La salida, con confirmación
+// 13. La salida, con confirmación
 // ===========================================================================
 /*
   «Cerrar sesión» vive al pie de la barra, pegado a la navegación: un clic de

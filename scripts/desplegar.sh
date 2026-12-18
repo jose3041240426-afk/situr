@@ -7,7 +7,7 @@
 # Hace las dos cosas en orden, delegando en los dos scripts que las saben
 # hacer por separado:
 #
-#   1. `conectar-supabase.sh` → enlaza el proyecto, aplica las 20 migraciones,
+#   1. `conectar-supabase.sh` → enlaza el proyecto y aplica las migraciones versionadas,
 #      siembra los catálogos y comprueba que la base responde.
 #   2. `subir-vercel.sh`      → pasa las variables de `secretos.env` a Vercel
 #      y despliega.

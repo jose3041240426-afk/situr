@@ -110,6 +110,29 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -c \
        activo = TRUE,
        mfa_habilitado = FALSE;" >/dev/null
 
+# Recepción: cuenta ficticia sin módulo, con los permisos del rol dedicado.
+# No se usa en bases de trabajo; esta rutina está restringida al arnés local.
+psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -c \
+  "INSERT INTO usuarios (
+     auth_uid, nombres, apellido_paterno_id, email, numero_empleado,
+     rol_id, activo, mfa_habilitado
+   )
+   SELECT
+     '33333333-3333-3333-3333-333333333333',
+     'Recepción de prueba',
+     (SELECT id FROM apellidos WHERE apellido = 'HERNANDEZ'),
+     'recepcion@situr.local',
+     'EMP-0003',
+     (SELECT id FROM roles WHERE clave = 'RECEPCION'),
+     TRUE,
+     FALSE
+   ON CONFLICT (numero_empleado) DO UPDATE
+   SET auth_uid = EXCLUDED.auth_uid,
+       rol_id = EXCLUDED.rol_id,
+       modulo_id = NULL,
+       activo = TRUE,
+       mfa_habilitado = FALSE;" >/dev/null
+
 # PostgREST no vuelve a leer el esquema solo: guarda la caché en memoria y
 # solo la recarga cuando se lo avisa. Al recrear la base, las RPC nuevas
 # (preferencia de aviso, historial paginado, turnos por lote…) existen en

@@ -1,23 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Aviso, ChipEstado, Esqueleto, Vacio } from '../components/ui'
-import CodigoQR from '../components/CodigoQR'
+import Calendario from '../components/Calendario'
 import Paginador from '../components/Paginador'
+import { useAuth } from '../lib/auth'
 import {
   ErrorSitur,
   formatearFechaHora,
   listarHistorialPaginado,
-  reponerTurno,
   type TurnoHistorialPaginado,
 } from '../lib/rpc'
 import { ETIQUETA_ESTADO } from '../lib/tipos'
-import type { RespuestaReposicion } from '../lib/tipos'
 
 /**
  * SITUR — Historial (RF-021).
  *
- * Paginado por turno (migración 019): filtra por fecha del periodo y por
- * código, y pagina en el servidor. Con 1000 turnos, el navegador solo
- * mantiene 10 en el DOM.
+ * Paginado por turno (migraciones 019 y 065): consulta todos los periodos o
+ * filtra por fecha y código, con paginación en el servidor. El navegador solo
+ * mantiene 10 turnos en el DOM.
  *
  * La estructura visual:
  *   · Un contenedor de filtros arriba (fecha + código + botón).
@@ -27,6 +26,11 @@ import type { RespuestaReposicion } from '../lib/tipos'
  * Antes había un `<section>` que envolvía la lista, pero como cada turno
  * ya trae su tarjeta, el wrapper solo añadía un marco exterior que no
  * aportaba nada (y ocupaba el espacio del scroll).
+ *
+ * Aquí NO hay acción de reponer. Un turno omitido o cancelado ya perdió su
+ * lugar en la fila: reemitirlo lo devolvía por delante de quien sí llegó a
+ * tiempo, y eso es más injusto que la espera. Un turno nuevo se pide como
+ * cualquier otro.
  */
 const POR_PAGINA = 10
 
@@ -38,20 +42,18 @@ function hoyISO(): string {
 }
 
 export default function Historial() {
+  const { operador } = useAuth()
   const [turnos, setTurnos] = useState<TurnoHistorialPaginado[]>([])
   const [total, setTotal] = useState(0)
   const [pagina, setPagina] = useState(1)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
-  const [reponiendo, setReponiendo] = useState<string | null>(null)
-  const [reposicion, setReposicion] = useState<RespuestaReposicion | null>(null)
 
   // Estado de los filtros. `fechaAplicada` es la que se consultó; `fechaInput`
   // es la que está en el input. Al pulsar "Buscar", se copia una a otra.
-  const [fechaInput, setFechaInput] = useState(hoyISO)
+  const [fechaInput, setFechaInput] = useState('')
   const [filtroInput, setFiltroInput] = useState('')
-  const [fechaAplicada, setFechaAplicada] = useState(hoyISO)
+  const [fechaAplicada, setFechaAplicada] = useState('')
   const [filtroAplicado, setFiltroAplicado] = useState('')
 
   const cargar = useCallback(
@@ -77,83 +79,16 @@ export default function Historial() {
 
   function aplicarFiltros() {
     setPagina(1)
-    setFechaAplicada(fechaInput || hoyISO())
+    setFechaAplicada(fechaInput)
     setFiltroAplicado(filtroInput.trim())
-  }
-
-  async function reponer(turnoId: string) {
-    setReponiendo(turnoId)
-    setError(null)
-    try {
-      const r = await reponerTurno(turnoId)
-      await cargar(fechaAplicada, filtroAplicado, pagina)
-      setReposicion(r)
-      setAviso(
-        `Reposición emitida: ${r.codigo_turno} (en lugar de ${r.codigo_origen}). ` +
-          `Imprima el QR nuevo para el ciudadano.`,
-      )
-    } catch (e) {
-      setError(e instanceof ErrorSitur ? e.message : 'No se pudo reponer el turno.')
-    } finally {
-      setReponiendo(null)
-    }
   }
 
   return (
     <>
-      {aviso && (
-        <div className="mb-4">
-          <Aviso tono="ok">{aviso}</Aviso>
-        </div>
-      )}
-
       {error && (
         <div className="mb-4">
           <Aviso tono="peligro">{error}</Aviso>
         </div>
-      )}
-
-      {reposicion && (
-        <section className="tarjeta impresion-boleto mb-4 p-4">
-          <div className="impresion-boleto-fila flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-gris-500">
-                Reposición emitida
-              </p>
-              <p className="mt-1 text-3xl font-black text-navy-800">
-                {reposicion.codigo_turno}
-              </p>
-              <p className="mt-1 text-sm text-gris-700">
-                {reposicion.denominacion_tramite} · en lugar de{' '}
-                {reposicion.codigo_origen}
-              </p>
-            </div>
-            <div className="flex flex-col items-center gap-2">
-              <CodigoQR valor={`${window.location.origin}/turno/${reposicion.token_publico}`} />
-              <p className="max-w-[15rem] text-center text-[10px] leading-relaxed text-gris-500">
-                Este código es la credencial de su turno: no lo comparta ni
-                lo muestre en público.
-              </p>
-              <div className="no-imprimir flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="boton-secundario px-3 py-1.5 text-xs"
-                >
-                  Imprimir
-                </button>
-                <a
-                  href={`/turno/${reposicion.token_publico}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="boton-secundario px-3 py-1.5 text-xs"
-                >
-                  Ver
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
       )}
 
       {/* ---------------------------------------------------------------
@@ -161,18 +96,14 @@ export default function Historial() {
           para separarlo del listado. Antes vivía dentro del `<section>`
           "Transiciones registradas", que envolvía toda la lista.
           --------------------------------------------------------------- */}
-      <section className="tarjeta mb-4 p-4">
+      <section className="tarjeta relative z-10 mb-4 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wide text-gris-700">
-            Fecha
-            <input
-              type="date"
-              value={fechaInput}
-              onChange={(e) => setFechaInput(e.target.value)}
-              className="campo py-1.5 text-sm"
-              max={hoyISO()}
-            />
-          </label>
+          <Calendario
+            etiqueta="Fecha (opcional)"
+            valor={fechaInput}
+            onChange={setFechaInput}
+            fechaMaxima={hoyISO()}
+          />
 
           {/* El grupo código + botón va pegado a la derecha, y el campo es
               corto (w-40 = 160px): solo tiene que caber «A-001». */}
@@ -204,17 +135,22 @@ export default function Historial() {
             {total === 0
               ? 'Sin turnos para ese filtro.'
               : `${total} ${total === 1 ? 'turno' : 'turnos'} para ${
-                  fechaAplicada === hoyISO() ? 'hoy' : fechaAplicada
+                  fechaAplicada || 'todos los periodos'
                 }${filtroAplicado ? ` · filtro «${filtroAplicado}»` : ''}.`}
           </p>
         )}
+        <p className="mt-1 text-xs text-gris-500">
+          {operador?.rol === 'AGENTE'
+            ? 'Solo se muestran los turnos en los que participaste.'
+            : 'Se muestran todos los turnos de recepción y administración.'}
+        </p>
       </section>
 
       {/* Listado */}
       {cargando ? (
-        <div className="mb-4 space-y-4">
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="tarjeta p-5">
+            <div key={i} className="tarjeta min-w-0 p-5">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div className="esqueleto-bloque h-5 w-24 rounded" />
                 <div className="esqueleto-bloque h-5 w-20 rounded-full" />
@@ -226,35 +162,105 @@ export default function Historial() {
       ) : turnos.length === 0 ? (
         <div className="tarjeta mb-4">
           <Vacio
-            titulo="Sin transiciones que mostrar"
+            titulo="Sin turnos que mostrar"
             detalle="Prueba con otra fecha o cambia el filtro."
           />
         </div>
       ) : (
-        <div className="mb-4 space-y-4">
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {turnos.map((turno) => {
-            const reclamable =
-              turno.estado_actual === 'SKIPPED' || turno.estado_actual === 'CANCELLED'
             return (
-              <section key={turno.turno_id} className="tarjeta overflow-hidden">
+              <section key={turno.turno_id} className="tarjeta min-w-0 overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gris-100 px-5 py-3.5">
                   <div className="flex min-w-0 items-baseline gap-3">
                     <span className="truncate text-xl font-black tracking-tight text-navy-800">
                       {turno.codigo_turno}
                     </span>
+                  </div>
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     <ChipEstado estado={turno.estado_actual} />
                   </div>
-                  {reclamable && (
-                    <button
-                      type="button"
-                      onClick={() => void reponer(turno.turno_id)}
-                      disabled={reponiendo !== null}
-                      className="boton-secundario px-3 py-1.5 text-xs"
-                    >
-                      {reponiendo === turno.turno_id ? 'Reponiendo…' : 'Reponer'}
-                    </button>
-                  )}
                 </div>
+
+                <dl className="grid grid-cols-1 gap-2 border-b border-gris-100 px-4 py-3 sm:grid-cols-2">
+                  <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md sm:col-span-2">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                      Trámite
+                    </dt>
+                    <dd className="mt-1 break-words text-xs text-gris-800">
+                      {turno.denominacion_tramite} ({turno.clave_tramite})
+                    </dd>
+                  </div>
+                  <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                      Periodo
+                    </dt>
+                    <dd className="mt-1 break-words text-xs text-gris-800">{turno.fecha_periodo}</dd>
+                  </div>
+                  <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                      Creado
+                    </dt>
+                    <dd className="mt-1 break-words text-xs text-gris-800">
+                      {formatearFechaHora(turno.creado_en)}
+                      {turno.creado_por_nombre ? ` · ${turno.creado_por_nombre}` : ''}
+                    </dd>
+                  </div>
+                  {turno.llamado_en && (
+                    <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                        Llamado
+                      </dt>
+                      <dd className="mt-1 break-words text-xs text-gris-800">
+                        {formatearFechaHora(turno.llamado_en)}
+                      </dd>
+                    </div>
+                  )}
+                  {turno.inicio_atencion && (
+                    <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                        Atención iniciada
+                      </dt>
+                      <dd className="mt-1 break-words text-xs text-gris-800">
+                        {formatearFechaHora(turno.inicio_atencion)}
+                        {turno.atendido_por_nombre ? ` · ${turno.atendido_por_nombre}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                  {turno.finalizado_en && (
+                    <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                        Atendido
+                      </dt>
+                      <dd className="mt-1 break-words text-xs text-gris-800">
+                        {formatearFechaHora(turno.finalizado_en)}
+                        {turno.atendido_por_nombre ? ` · ${turno.atendido_por_nombre}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                  {turno.saltado_en && (
+                    <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                        Omitido
+                      </dt>
+                      <dd className="mt-1 break-words text-xs text-gris-800">
+                        {formatearFechaHora(turno.saltado_en)}
+                        {turno.saltado_por_nombre ? ` · ${turno.saltado_por_nombre}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                  {turno.cancelado_en && (
+                    <div className="min-w-0 rounded-lg border border-azul-200 bg-gris-50 px-3 py-2 shadow-md">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-gris-600">
+                        Cancelado
+                      </dt>
+                      <dd className="mt-1 break-words text-xs text-gris-800">
+                        {formatearFechaHora(turno.cancelado_en)}
+                        {turno.cancelado_por_nombre ? ` · ${turno.cancelado_por_nombre}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
 
                 <ol className="relative px-5 py-4">
                   <span
@@ -286,7 +292,11 @@ export default function Historial() {
                           strokeLinejoin="round"
                           aria-hidden="true"
                         >
-                          <path d="M20 6 9 17l-5-5" />
+                          {f.estado_nuevo === 'CANCELLED' || f.estado_nuevo === 'SKIPPED' ? (
+                            <path d="M18 6 6 18M6 6l12 12" />
+                          ) : (
+                            <path d="M20 6 9 17l-5-5" />
+                          )}
                         </svg>
                       </span>
                       <div className="min-w-0 flex-1">

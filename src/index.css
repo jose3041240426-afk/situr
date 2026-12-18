@@ -5005,3 +5005,54 @@ button.boton-pildora {
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
 }
+
+.turnos-vivos-cola {
+  align-self: center;
+  box-sizing: border-box;
+  height: 539px;
+  min-height: 0;
+}
+
+@media (min-height: 760px) {
+  .turnos-vivos-cola {
+    height: 631px;
+  }
+}
+
+.turnos-vivos-lista {
+  box-sizing: border-box;
+  min-height: 0;
+  margin-right: -20px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-right: 20px;
+  scrollbar-color: rgba(147, 197, 253, 0.6) rgba(255, 255, 255, 0.08);
+  scrollbar-width: thin;
+}
+
+.turnos-vivos-lista:focus-visible {
+  outline: 2px solid rgba(147, 197, 253, 0.9);
+  outline-offset: -2px;
+}
+
+.turnos-vivos-lista::-webkit-scrollbar {
+  width: 8px;
+}
+
+.turnos-vivos-lista::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+.turnos-vivos-lista::-webkit-scrollbar-thumb {
+  background: rgba(147, 197, 253, 0.6);
+  border-radius: 999px;
+}
+
+.turnos-vivos-lista::-webkit-scrollbar-thumb:hover {
+  background: rgba(147, 197, 253, 0.8);
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

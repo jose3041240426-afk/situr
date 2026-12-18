@@ -8,7 +8,7 @@
 #
 #   1. Comprueba la CLI y la sesión (o usa `psql`, si se da `--db-url`).
 #   2. Enlaza este repositorio con el proyecto (`supabase link`).
-#   3. Aplica las 20 migraciones de `supabase/migrations/`, en orden.
+#   3. Aplica las migraciones versionadas de `supabase/migrations/`, en orden.
 #   4. Siembra los catálogos con `supabase/seed.sql` (idempotente).
 #   5. Comprueba que la base responde y que tiene el esquema de hoy.
 #

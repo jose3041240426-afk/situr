@@ -2,14 +2,12 @@
 -- SITUR — STUBS PARA PRUEBA EN POSTGRESQL LOCAL
 -- ESTE ARCHIVO NO FORMA PARTE DE LA MIGRACIÓN DE PRODUCCIÓN.
 --
--- Es el mismo contenido que `../../migracion/prueba/00_stubs.sql`, copiado
--- aquí porque `pruebas/levantar.sh` y `pruebas/reiniciar-base.sh` lo aplican
--- con `-f "$DIR/00_stubs.sql"` y el repositorio tiene que poder levantarse
--- sin la carpeta hermana `migracion/`.
+-- Es el stub local del arnés de aplicación; permite aplicar migraciones
+-- Supabase sin modificar una base remota.
 --
 -- La migración apunta a Supabase y usa:
 --   * los roles `anon`, `authenticated` y `service_role`
---   * el esquema `auth` con la función auth.uid()
+--   * el esquema `auth` con las funciones auth.uid() y auth.jwt()
 -- Ninguno de los tres existe en un PostgreSQL vanilla. Este archivo los crea
 -- para poder aplicar y PROBAR la migración en local.
 --
@@ -41,6 +39,21 @@ AS $$
         ),
         ''
     )::uuid;
+$$;
+
+-- auth.jwt() se usa en políticas que requieren MFA reciente. PostgREST
+-- proporciona `request.jwt.claims`; `app.jwt` permite preparar claims
+-- explícitos en pruebas SQL locales.
+CREATE OR REPLACE FUNCTION auth.jwt()
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT COALESCE(
+        NULLIF(current_setting('request.jwt.claims', TRUE), '')::jsonb,
+        NULLIF(current_setting('app.jwt', TRUE), '')::jsonb,
+        '{}'::jsonb
+    );
 $$;
 
 DO $$

@@ -63,13 +63,18 @@ function verificarJWT(token) {
 const USUARIOS = {
   'admin@situr.local': {
     uuid: '11111111-1111-1111-1111-111111111111',
-    password: 'situr-admin-2026',
+    password: process.env.SITUR_ADMIN_PASSWORD ?? 'situr-admin-2026',
     email: 'admin@situr.local',
   },
   'agente@situr.local': {
     uuid: '22222222-2222-2222-2222-222222222222',
-    password: 'situr-agente-2026',
+    password: process.env.SITUR_AGENT_PASSWORD ?? 'situr-agente-2026',
     email: 'agente@situr.local',
+  },
+  'recepcion@situr.local': {
+    uuid: '33333333-3333-3333-3333-333333333333',
+    password: process.env.SITUR_RECEPTION_PASSWORD ?? 'situr-recepcion-2026',
+    email: 'recepcion@situr.local',
   },
 }
 
@@ -533,6 +538,14 @@ try {
       })
       console.log('[arnés] agente creado (EMP-0002)')
     }
+  }
+
+  const { error: eRecepcion } = await servicio
+    .from('usuarios')
+    .update({ auth_uid: USUARIOS['recepcion@situr.local'].uuid })
+    .eq('numero_empleado', 'EMP-0003')
+  if (eRecepcion) {
+    console.log(`[arnés] no se pudo enlazar recepción: ${eRecepcion.message}`)
   }
 } catch (e) {
   console.log(`[arnés] no se pudieron enlazar los usuarios: ${e.message}`)

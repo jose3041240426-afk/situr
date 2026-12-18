@@ -19,7 +19,6 @@ import type {
   RespuestaLlamarSiguiente,
   RespuestaOperacionTurno,
   RespuestaPeriodo,
-  RespuestaReposicion,
   RespuestaSuscripcion,
   Resultado,
   Tramite,
@@ -61,6 +60,14 @@ function traducirError(error: { message: string; code?: string }): ErrorSitur {
   const traducidos: [RegExp, string][] = [
     [/Sesion invalida/i, 'Su sesión ya no es válida. Vuelva a entrar.'],
     [
+      /La fecha es obligatoria/i,
+      'La base de datos aún no está actualizada para consultar todo el historial. Aplique la migración 065 y vuelva a intentarlo.',
+    ],
+    [
+      /Debe atender los turnos en orden cronológico/i,
+      'Debes atender los turnos en orden cronológico. Completa el primero antes de continuar.',
+    ],
+    [
       /Ya existe otra cuenta con esos nombres y apellidos/i,
       'Ya existe otra cuenta con esos nombres y apellidos. Verifique la información.',
     ],
@@ -82,17 +89,15 @@ function traducirError(error: { message: string; code?: string }): ErrorSitur {
     [/Se alcanzo el maximo de turnos/i, 'Ese tramite llego al maximo de turnos del dia.'],
     [/Token invalido o inexistente/i, 'Este codigo no existe. Escanee el QR de nuevo.'],
     [/Token expirado/i, 'Este codigo ya vencio. Escanee el QR de nuevo.'],
-    [
-      /El periodo del turno ya no esta abierto/i,
-      'Ya no se puede reponer: el periodo se cerro.',
-    ],
   ]
 
   for (const [patron, texto] of traducidos) {
     if (patron.test(crudo)) return new ErrorSitur(texto, error.code)
   }
 
-  return new ErrorSitur(crudo || 'Ocurrio un error inesperado.', error.code)
+  // No exponer el texto crudo de Postgres: puede incluir códigos de turnos,
+  // identificadores internos o detalles de la consulta.
+  return new ErrorSitur('No se pudo completar la operación. Inténtelo de nuevo.', error.code)
 }
 
 async function rpc<T>(
@@ -269,14 +274,6 @@ export async function proponerSiguienteTurno(
  */
 export async function llamarTurno(turnoId: string): Promise<RespuestaLlamarSiguiente> {
   return rpc<RespuestaLlamarSiguiente>('llamar_turno', { p_turno_id: turnoId })
-}
-
-/**
- * Emite un turno nuevo para un turno omitido o cancelado (P12: el carril de
- * recurso). Devuelve el token del turno nuevo, para poder reimprimir el QR.
- */
-export async function reponerTurno(turnoId: string): Promise<RespuestaReposicion> {
-  return rpc<RespuestaReposicion>('reponer_turno', { p_turno_id: turnoId })
 }
 
 /**
@@ -1034,11 +1031,12 @@ export async function actualizarPreferenciaAviso(
 }
 
 /**
- * Historial paginado por turno (migración 019).
+ * Historial paginado por turno (migraciones 019 y 065).
  *
  * Reemplaza a `listarHistorial()` para la pantalla del historial: con 1000
  * turnos, traer todas las transiciones colapsaba el navegador. Esta versión
- * filtra por fecha, pagina por turno, y devuelve las transiciones anidadas.
+ * filtra opcionalmente por fecha, aplica el alcance del rol y devuelve las
+ * transiciones anidadas junto con las fechas y responsables principales.
  */
 export interface TurnoHistorialPaginado {
   turno_id: string
@@ -1047,6 +1045,17 @@ export interface TurnoHistorialPaginado {
   prioridad: PrioridadTurno
   denominacion_tramite: string
   clave_tramite: string
+  fecha_periodo: string
+  creado_en: string
+  creado_por_nombre: string | null
+  llamado_en: string | null
+  inicio_atencion: string | null
+  atendido_por_nombre: string | null
+  finalizado_en: string | null
+  saltado_en: string | null
+  saltado_por_nombre: string | null
+  cancelado_en: string | null
+  cancelado_por_nombre: string | null
   transiciones: Array<{
     turno_id: string
     codigo_turno: string
@@ -1062,13 +1071,13 @@ export interface TurnoHistorialPaginado {
 }
 
 export async function listarHistorialPaginado(
-  fecha: string,
+  fecha: string | undefined,
   filtro: string | undefined,
   pagina: number,
   porPagina = 10,
 ): Promise<{ total: number; turnos: TurnoHistorialPaginado[] }> {
   const { data, error } = await supabase.rpc('listar_historial_paginado', {
-    p_fecha: fecha,
+    p_fecha: fecha || null,
     p_filtro: filtro?.trim() || null,
     p_limite: porPagina,
     p_offset: (pagina - 1) * porPagina,

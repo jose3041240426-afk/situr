@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useAuth } from '../lib/auth'
 import { useTransferencias } from '../lib/transferencias'
 import { estadoVentanillas, responderTransferencia } from '../lib/rpc'
@@ -190,10 +191,9 @@ function CampanaTransferencias() {
  */
 function PanelTransferencias() {
   const { pendientes, codigoVentanilla, panelAbierto, cerrarPanel, publicar, refrescar } = useTransferencias()
+  const reducirMovimiento = useReducedMotion()
   const [accionando, setAccionando] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
-
-  if (!panelAbierto) return null
 
   async function responder(solicitudId: number, aceptar: boolean) {
     setAccionando(true)
@@ -228,61 +228,113 @@ function PanelTransferencias() {
 
   return (
     <>
-      {/* Velo transparente para cerrar al clicar fuera */}
-      <div className="fixed inset-0 z-40" onClick={cerrarPanel} />
-      <div className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border border-white/10 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-gris-200 bg-amber-50 px-4 py-3">
-          <div>
-            <h3 className="text-sm font-bold text-gris-900">Solicitudes de transferencia</h3>
-            <p className="text-xs text-gris-500">
-              {codigoVentanilla ? `${codigoVentanilla} — ` : ''}
-              {pendientes.length} pendiente(s)
-            </p>
-          </div>
-          <button onClick={cerrarPanel} className="rounded-lg p-1 text-gris-400 hover:bg-gris-200">
-            <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
-              <path fill="currentColor" d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12 5.7 16.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z" />
-            </svg>
-          </button>
-        </div>
-        <div className="h-80 overflow-y-auto px-3 py-3">
-          {pendientes.length === 0 ? (
-            <p className="py-4 text-center text-sm text-gris-500">No hay solicitudes pendientes.</p>
-          ) : (
-            <div className="entrada-escalonada flex flex-col gap-2">
-              {pendientes.map(st => (
-                <div key={st.solicitud_id} className="rounded-xl border border-gris-200 bg-white p-3">
-                  <p className="text-sm text-gris-800">
-                    <strong>Ventanilla {st.origen_codigo}</strong> quiere transferir el turno{' '}
-                    <strong>{st.turno_codigo}</strong> hacia ti. ¿Aceptas?
-                  </p>
-                  {aviso && (
-                    <p className="mt-2 text-xs text-azul-700">{aviso}</p>
-                  )}
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={accionando}
-                      onClick={() => responder(st.solicitud_id, true)}
-                      className="boton-ok text-xs flex-1"
-                    >
-                      Aceptar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={accionando}
-                      onClick={() => responder(st.solicitud_id, false)}
-                      className="boton-peligro text-xs flex-1"
-                    >
-                      Rechazar
-                    </button>
-                  </div>
-                </div>
-              ))}
+      <AnimatePresence>
+        {panelAbierto && (
+          <motion.div
+            key="transferencias-velo"
+            className="fixed inset-0 z-40"
+            onClick={cerrarPanel}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reducirMovimiento ? 0 : 0.16 }}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {panelAbierto && (
+          <motion.div
+            key="panel-transferencias"
+            className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border border-white/10 bg-white shadow-xl"
+            initial={reducirMovimiento ? false : { opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+            transition={reducirMovimiento
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 420, damping: 34 }}
+          >
+            <div className="flex items-center justify-between border-b border-gris-200 bg-azul-500 px-4 py-3">
+              <div>
+                <h3 className="text-sm font-bold text-white">Solicitudes de transferencia</h3>
+                <p className="text-xs text-white">
+                  {codigoVentanilla ? `${nombreVentanilla(codigoVentanilla)} — ` : ''}
+                  {pendientes.length} pendiente(s)
+                </p>
+              </div>
+              <button
+                onClick={cerrarPanel}
+                className="rounded-lg p-1 text-white hover:bg-azul-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="1.2em" height="1.2em" viewBox="0 0 24 24">
+                  <path fill="currentColor" d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12 5.7 16.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z" />
+                </svg>
+              </button>
             </div>
-          )}
-        </div>
-      </div>
+            <div className="h-80 overflow-y-auto px-3 py-3">
+              <div className="flex flex-col gap-2">
+                <AnimatePresence>
+                  {pendientes.length === 0 ? (
+                    <motion.p
+                      key="sin-solicitudes"
+                      initial={reducirMovimiento ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                      transition={reducirMovimiento ? { duration: 0 } : { duration: 0.2 }}
+                      className="py-4 text-center text-sm text-gris-500"
+                    >
+                      No hay solicitudes pendientes.
+                    </motion.p>
+                  ) : pendientes.map((st, indice) => (
+                    <motion.div
+                      key={st.solicitud_id}
+                      layout={!reducirMovimiento}
+                      initial={reducirMovimiento ? false : { opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                      transition={reducirMovimiento
+                        ? { duration: 0 }
+                        : {
+                            type: 'spring',
+                            stiffness: 420,
+                            damping: 34,
+                            delay: Math.min(indice * 0.045, 0.36),
+                            layout: { type: 'spring', stiffness: 420, damping: 34 },
+                          }}
+                      className="rounded-xl border border-gris-200 bg-white p-3"
+                    >
+                      <p className="text-sm text-gris-800">
+                        <strong>{nombreVentanilla(st.origen_codigo)}</strong> quiere transferir el turno{' '}
+                        <strong>{st.turno_codigo}</strong> hacia ti. ¿Aceptas?
+                      </p>
+                      {aviso && (
+                        <p className="mt-2 text-xs text-azul-700">{aviso}</p>
+                      )}
+                      <div className="mt-3 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={accionando}
+                          onClick={() => responder(st.solicitud_id, true)}
+                          className="boton-ok text-xs flex-1"
+                        >
+                          Aceptar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={accionando}
+                          onClick={() => responder(st.solicitud_id, false)}
+                          className="boton-peligro text-xs flex-1"
+                        >
+                          Rechazar
+                        </button>
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   )
 }

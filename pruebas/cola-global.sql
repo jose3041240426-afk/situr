@@ -183,6 +183,60 @@ FROM turnos
 WHERE estado <> 'WAITING'
 ORDER BY posicion_global;
 
+\echo ''
+\echo '=== 2b. Una ventanilla no puede saltar turnos asignados ==='
+DO $$
+DECLARE
+    v_modulo UUID;
+    v_primero UUID;
+    v_segundo UUID;
+    v_mensaje TEXT;
+    v_rechazado BOOLEAN := false;
+BEGIN
+    PERFORM set_config('app.uid', (SELECT id::text FROM usuarios WHERE email='op1@prueba.situr.test'), false);
+    SELECT id INTO v_modulo FROM modulos WHERE codigo = 'V90';
+
+    -- Completar los tres lugares de V90 para verificar el segundo turno.
+    PERFORM public.solicitar_turno_ventanilla(v_modulo);
+    PERFORM public.solicitar_turno_ventanilla(v_modulo);
+
+    SELECT id INTO v_primero
+      FROM turnos
+     WHERE modulo_id = v_modulo
+       AND estado = 'ASIGNED'
+     ORDER BY creado_en, id
+     LIMIT 1;
+
+    SELECT id INTO v_segundo
+      FROM turnos
+     WHERE modulo_id = v_modulo
+       AND estado = 'ASIGNED'
+     ORDER BY creado_en, id
+     OFFSET 1 LIMIT 1;
+
+    IF v_primero IS NULL OR v_segundo IS NULL THEN
+        RAISE EXCEPTION 'FALLO: no se pudo preparar el segundo turno de V90.';
+    END IF;
+
+    BEGIN
+        PERFORM public.llamar_turno_asignado(v_segundo);
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+        GET STACKED DIAGNOSTICS v_mensaje = MESSAGE_TEXT;
+        IF v_mensaje NOT LIKE 'Debe atender los turnos en orden cronológico%' THEN
+            RAISE;
+        END IF;
+        v_rechazado := true;
+    END;
+
+    IF NOT v_rechazado THEN
+        RAISE EXCEPTION 'FALLO: se permitió llamar el segundo turno antes del primero.';
+    END IF;
+
+    PERFORM public.llamar_turno_asignado(v_primero);
+    RAISE NOTICE 'OK: el segundo turno no puede adelantarse al primero.';
+END;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- PRUEBA 3: UNA VENTANILLA OCUPADA Y LAS DEMÁS DISPONIBLES
 -- ---------------------------------------------------------------------------

@@ -332,8 +332,8 @@ export default function Recepcion() {
     }
     setOcupado(true)
     try {
-      const resultado = await generarTurno(tramiteId)
-      setMensaje({ texto: `Turno ${resultado.codigo_turno} creado. Revisa la pantalla de espera en vivo.`, tono: 'ok' })
+      await generarTurno(tramiteId)
+      setMensaje({ texto: 'Turno creado. Revisa la pantalla de espera en vivo.', tono: 'ok' })
       await cargar()
     } catch (err) {
       setMensaje({ texto: (err as Error).message, tono: 'peligro' })

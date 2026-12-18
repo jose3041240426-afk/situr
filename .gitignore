@@ -24,3 +24,13 @@ secretos-bd.env
 *.antes-fix-*
 *.bak
 .env*
+
+# Artefactos temporales del tutorial y del generador PDF
+.tutorial-run.*
+.pdf-preview/
+docs/.manual-pdf-*.html
+docs/.manual-pdf-*.json
+docs/.manual-pdf-*.pdf
+# Captura antigua de preferencia push; no se usa en el manual actual
+docs/capturas/manual/13-preferencia-guardada.png
+situr-1.5.0.tar*

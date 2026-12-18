@@ -19,7 +19,9 @@
  * para que el Edge Middleware pueda limitarlas por IP + token (DRS §10).
  */
 
-const CLAVE_VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY
+import { configuracionPublica } from './configuracion-publica'
+
+const CLAVE_VAPID = configuracionPublica().vapidPublicKey
 
 export type EstadoPermiso = 'default' | 'granted' | 'denied' | 'soportado' | 'no-soportado'
 

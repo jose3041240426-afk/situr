@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { configuracionPublica } from './configuracion-publica'
 
 /**
  * SITUR — Cliente de Supabase.
@@ -16,8 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * y solo puede llamar a `get_turno_publico` y a las dos RPC de suscripción push.
  */
 
-const url = import.meta.env.VITE_SUPABASE_URL
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+const { supabaseUrl: url, supabaseAnonKey: anonKey } = configuracionPublica()
 
 /**
  * El cliente es único por pestaña: Supabase mantiene la sesión en este objeto.

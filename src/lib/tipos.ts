@@ -469,20 +469,6 @@ export interface PropuestaSiguiente {
   razon?: string
 }
 
-/** `reponer_turno(turno_id)` — el carril de recurso del turno omitido. */
-export interface RespuestaReposicion {
-  ok: true
-  turno_id: string
-  codigo_turno: string
-  folio: number
-  token_publico: string
-  turno_origen: string
-  codigo_origen: string
-  clave_tramite: string
-  denominacion_tramite: string
-  prioridad: PrioridadTurno
-  mensaje: string
-}
 
 export interface RespuestaSuscripcion {
   ok: true

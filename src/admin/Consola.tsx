@@ -4,6 +4,7 @@ import { AlertBanner } from '../components/ui/alert-banner'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { OtpInput, type OtpStatus } from '../components/ui/otp-input'
 import BotonChispa from '../components/BotonChispa'
 import BotonEmitir from '../components/BotonEmitir'
 import BotonRepartir from '../components/BotonRepartir'
@@ -13,6 +14,7 @@ import NotificacionRetirados from '../components/NotificacionRetirados'
 import Paginador from '../components/Paginador'
 import CodigoQR from '../components/CodigoQR'
 import {
+  Aviso,
   Campo,
   Chip,
   ChipEstado,
@@ -88,6 +90,10 @@ function nombreVentanilla(codigo: string | null | undefined): string {
   return coincidencia ? `Ventanilla ${coincidencia[1]}` : codigo
 }
 
+type AccionMfaVentanilla =
+  | { tipo: 'crear' }
+  | { tipo: 'eliminar'; moduloId: string; codigo: string }
+
 export default function Consola() {
   /*
     Sin `operador` en el desestructurado: no se usa aquí (el nombre del
@@ -95,7 +101,7 @@ export default function Consola() {
     fallaba con TS6133 (`noUnusedLocals`) y `npm run build` no llegaba a
     compilar, lo que a su vez paraba `pruebas/tutorial.sh` en su paso 3.
   */
-  const { sesion, puedeOperar, esAdministrador, mfaPendiente } = useAuth()
+  const { sesion, puedeOperar, esAdministrador, mfaPendiente, verificarMfa } = useAuth()
   const navegar = useNavigate()
   const reducirMovimiento = useReducedMotion()
 
@@ -171,6 +177,10 @@ export default function Consola() {
   const [guardandoVentanilla, setGuardandoVentanilla] = useState(false)
   /** La ventanilla cuyo botón de borrado está en modo «¿de verdad?». */
   const [eliminandoId, setEliminandoId] = useState<string | null>(null)
+  const [accionMfaVentanilla, setAccionMfaVentanilla] = useState<AccionMfaVentanilla | null>(null)
+  const [verificandoMfaVentanilla, setVerificandoMfaVentanilla] = useState(false)
+  const [estadoMfaVentanilla, setEstadoMfaVentanilla] = useState<OtpStatus>('idle')
+  const [errorMfaVentanilla, setErrorMfaVentanilla] = useState<string | null>(null)
   const [modalAsignarUsuario, setModalAsignarUsuario] = useState(false)
   const [usuariosAsignacion, setUsuariosAsignacion] = useState<UsuarioParaAsignacion[]>([])
   const [cargandoUsuarios, setCargandoUsuarios] = useState(false)
@@ -534,6 +544,9 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
     setAccionVentanilla('configurar')
     setNuevaVentanilla('')
     setEliminandoId(null)
+    setAccionMfaVentanilla(null)
+    setErrorMfaVentanilla(null)
+    setEstadoMfaVentanilla('idle')
     setModalConfigTramites(true)
   }
 
@@ -551,6 +564,56 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
     return `V${(numeros.length ? Math.max(...numeros) : 0) + 1}`
   }, [modulos])
 
+  function solicitarMfaVentanilla(accion: AccionMfaVentanilla) {
+    if (accion.tipo === 'crear' && !nuevaVentanilla.trim()) {
+      setAviso({ tono: 'peligro', texto: 'Escribe el nombre de la ventanilla.' })
+      return
+    }
+    setErrorMfaVentanilla(null)
+    setEstadoMfaVentanilla('idle')
+    setAccionMfaVentanilla(accion)
+  }
+
+  function cancelarMfaVentanilla() {
+    setAccionMfaVentanilla(null)
+    setErrorMfaVentanilla(null)
+    setEstadoMfaVentanilla('idle')
+  }
+
+  async function confirmarMfaVentanilla(codigo: string) {
+    const accion = accionMfaVentanilla
+    if (!accion || verificandoMfaVentanilla) return
+
+    setVerificandoMfaVentanilla(true)
+    setErrorMfaVentanilla(null)
+    try {
+      if (mfaPendiente) {
+        throw new Error('Configura la verificación en dos pasos desde tu perfil antes de continuar.')
+      }
+
+      const { data: factores, error } = await supabase.auth.mfa.listFactors()
+      if (error) throw new Error('No se pudo consultar el factor de verificación.')
+      const factor = factores.totp.find((f) => f.status === 'verified')
+      if (!factor) {
+        throw new Error('No hay un factor MFA activo. Configúralo desde tu perfil antes de continuar.')
+      }
+
+      await verificarMfa(factor.id, codigo)
+      setEstadoMfaVentanilla('success')
+      if (accion.tipo === 'crear') {
+        await manejarCrearVentanilla()
+      } else {
+        await manejarEliminarVentanilla(accion.moduloId)
+      }
+      setAccionMfaVentanilla(null)
+    } catch (e) {
+      setEstadoMfaVentanilla('error')
+      setErrorMfaVentanilla(e instanceof Error ? e.message : 'No se pudo verificar el código.')
+    } finally {
+      setVerificandoMfaVentanilla(false)
+    }
+  }
+
   async function manejarCrearVentanilla() {
     const nombre = nuevaVentanilla.trim()
     if (!nombre) {
@@ -559,10 +622,10 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
     }
     setGuardandoVentanilla(true)
     try {
-      const creada = await crearVentanilla(siguienteCodigo, nombre)
+      await crearVentanilla(siguienteCodigo, nombre)
       setNuevaVentanilla('')
       setAccionVentanilla('configurar')
-      setAviso({ tono: 'ok', texto: `${nombreVentanilla(creada.codigo)} creada.` })
+      setAviso({ tono: 'ok', texto: 'Ventanilla creada.' })
       await cargar()
     } catch (e) {
       setAviso({
@@ -579,12 +642,12 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
    * «¿de verdad?» (sin `confirm()` del navegador, como el resto del panel) y
    * solo la segunda pulsación ejecuta.
    */
-  async function manejarEliminarVentanilla(moduloId: string, codigo: string) {
+  async function manejarEliminarVentanilla(moduloId: string) {
     setGuardandoVentanilla(true)
     try {
       await eliminarVentanilla(moduloId)
       setEliminandoId(null)
-      setAviso({ tono: 'ok', texto: `${nombreVentanilla(codigo)} eliminada.` })
+      setAviso({ tono: 'ok', texto: 'Ventanilla eliminada.' })
       await cargar()
     } catch (e) {
       setEliminandoId(null)
@@ -982,9 +1045,94 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
             )}
             {createPortal(
               modalConfigTramites ? (
-                <Modal titulo="Configurar ventanillas" ancho="max-w-2xl" onCerrar={() => setModalConfigTramites(false)}>
-                  {configPasoLista ? (
-                    <div className="space-y-5">
+                <Modal
+                  titulo="Configurar ventanillas"
+                  ancho="max-w-2xl"
+                  onCerrar={() => {
+                    setModalConfigTramites(false)
+                    cancelarMfaVentanilla()
+                  }}
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    {accionMfaVentanilla ? (
+                    <motion.div
+                      key="verificacion-mfa-ventanilla"
+                      initial={reducirMovimiento ? false : { opacity: 0, y: 16, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
+                      transition={reducirMovimiento
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 420, damping: 36 }}
+                      className="space-y-5"
+                    >
+                      <div className="rounded-2xl border border-ambar-500/30 bg-ambar-50/70 p-5">
+                        <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-ambar-600">
+                          Verificación adicional
+                        </p>
+                        <h3 className="text-lg font-bold text-navy-900">
+                          {accionMfaVentanilla.tipo === 'crear'
+                            ? 'Autoriza crear la ventanilla'
+                            : `Autoriza eliminar ${nombreVentanilla(accionMfaVentanilla.codigo)}`}
+                        </h3>
+                        <p className="mt-1 text-sm text-gris-600">
+                          Ingresa el código actual de seis dígitos de tu aplicación autenticadora. Se solicitará de nuevo para cada alta o eliminación.
+                        </p>
+                      </div>
+
+                      {mfaPendiente ? (
+                        <div className="space-y-3">
+                          <Aviso tono="alerta">
+                            Primero debes activar la verificación en dos pasos desde tu perfil.
+                          </Aviso>
+                          <button
+                            type="button"
+                            onClick={() => navegar('/admin/perfil')}
+                            className="rounded-lg border border-azul-200 bg-white px-4 py-2.5 text-sm font-semibold text-azul-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-azul-50"
+                          >
+                            Configurar MFA
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex justify-center py-3">
+                            <OtpInput
+                              length={6}
+                              mode="numeric"
+                              autoFocus
+                              disabled={verificandoMfaVentanilla}
+                              status={estadoMfaVentanilla}
+                              onComplete={(codigo) => void confirmarMfaVentanilla(codigo)}
+                              onChange={() => {
+                                setErrorMfaVentanilla(null)
+                                setEstadoMfaVentanilla('idle')
+                              }}
+                              errorMessage={errorMfaVentanilla ?? 'El código no es correcto.'}
+                              successMessage="Código aceptado."
+                              hint="El que muestra tu aplicación autenticadora."
+                              label="Código de verificación MFA"
+                            />
+                          </div>
+                          {verificandoMfaVentanilla && (
+                            <p className="text-center text-sm text-gris-500" role="status">
+                              {estadoMfaVentanilla === 'success' ? 'Autorizando la acción…' : 'Verificando…'}
+                            </p>
+                          )}
+                        </>
+                      )}
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={cancelarMfaVentanilla}
+                          disabled={verificandoMfaVentanilla}
+                          className="rounded-lg border border-gris-200 bg-white px-4 py-2.5 text-sm font-semibold text-gris-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-gris-50 disabled:opacity-50"
+                        >
+                          Volver
+                        </button>
+                      </div>
+                    </motion.div>
+                  ) : configPasoLista ? (
+                    <motion.div key="configurar-ventanillas-lista" className="space-y-5">
                       <div className="rounded-2xl border border-azul-100 bg-gradient-to-br from-azul-50 via-white to-violeta-50 p-5">
                         <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-azul-700">
                           Administración de atención
@@ -1020,6 +1168,7 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                             onCambiar={(valor) => {
                               setAccionVentanilla(valor as 'configurar' | 'crear' | 'eliminar')
                               setEliminandoId(null)
+                              cancelarMfaVentanilla()
                             }}
                             opciones={[
                               { valor: 'configurar', etiqueta: 'Configurar ventanilla' },
@@ -1070,7 +1219,7 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                             </button>
                             <button
                               type="button"
-                              onClick={() => void manejarCrearVentanilla()}
+                              onClick={() => solicitarMfaVentanilla({ tipo: 'crear' })}
                               disabled={guardandoVentanilla}
                               className="boton-primario px-5 py-2.5 text-sm transition-colors duration-300 motion-reduce:transition-none disabled:opacity-50"
                             >
@@ -1086,8 +1235,14 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                             <p className="py-6 text-center text-sm text-gris-500">No hay ventanillas activas.</p>
                           ) : (
                             modulos.filter((m) => m.activo).map((m) => (
-                              <div
+                              <motion.div
                                 key={m.id}
+                                layout={!reducirMovimiento}
+                                transition={{
+                                  layout: reducirMovimiento
+                                    ? { duration: 0 }
+                                    : { type: 'spring', stiffness: 460, damping: 36 },
+                                }}
                                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gris-200 bg-gris-50/60 p-3"
                               >
                                 <div className="min-w-0">
@@ -1096,37 +1251,62 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                                   </p>
                                   <p className="truncate text-xs text-gris-500">{m.denominacion}</p>
                                 </div>
-                                {eliminandoId === m.id ? (
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-xs font-semibold text-rojo-600">¿Eliminarla?</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => void manejarEliminarVentanilla(m.id, m.codigo)}
-                                      disabled={guardandoVentanilla}
-                                      className="rounded-lg bg-rojo-600 px-3 py-2 text-sm font-semibold text-white transition-colors duration-300 motion-reduce:transition-none hover:bg-rojo-700 disabled:opacity-50"
+                                <AnimatePresence mode="wait" initial={false}>
+                                  {eliminandoId === m.id ? (
+                                    <motion.div
+                                      key="confirmar-eliminacion"
+                                      initial={reducirMovimiento ? false : { opacity: 0, y: 10 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                                      transition={reducirMovimiento
+                                        ? { duration: 0 }
+                                        : { type: 'spring', stiffness: 480, damping: 34 }}
+                                      className="flex items-center gap-2"
                                     >
-                                      {guardandoVentanilla ? 'Eliminando…' : 'Sí, eliminar'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEliminandoId(null)}
-                                      disabled={guardandoVentanilla}
-                                      className="rounded-lg border border-gris-200 bg-white px-3 py-2 text-sm font-semibold text-gris-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-gris-50 disabled:opacity-50"
+                                      <span className="text-xs font-semibold text-rojo-600">¿Eliminarla?</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => solicitarMfaVentanilla({
+                                          tipo: 'eliminar',
+                                          moduloId: m.id,
+                                          codigo: m.codigo,
+                                        })}
+                                        disabled={guardandoVentanilla}
+                                        className="rounded-lg bg-rojo-600 px-3 py-2 text-sm font-semibold text-white transition-colors duration-300 motion-reduce:transition-none hover:bg-rojo-700 disabled:opacity-50"
+                                      >
+                                        {guardandoVentanilla ? 'Eliminando…' : 'Sí, eliminar'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEliminandoId(null)}
+                                        disabled={guardandoVentanilla}
+                                        className="rounded-lg border border-gris-200 bg-white px-3 py-2 text-sm font-semibold text-gris-700 transition-colors duration-300 motion-reduce:transition-none hover:bg-gris-50 disabled:opacity-50"
+                                      >
+                                        No
+                                      </button>
+                                    </motion.div>
+                                  ) : (
+                                    <motion.div
+                                      key="boton-eliminar"
+                                      initial={reducirMovimiento ? false : { opacity: 0, y: -6 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                                      transition={reducirMovimiento
+                                        ? { duration: 0 }
+                                        : { type: 'spring', stiffness: 480, damping: 34 }}
                                     >
-                                      No
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setEliminandoId(m.id)}
-                                    disabled={guardandoVentanilla}
-                                    className="rounded-lg border border-rojo-200 bg-white px-3 py-2 text-sm font-semibold text-rojo-600 transition-colors duration-300 motion-reduce:transition-none hover:bg-rojo-50 disabled:opacity-50"
-                                  >
-                                    Eliminar
-                                  </button>
-                                )}
-                              </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEliminandoId(m.id)}
+                                        disabled={guardandoVentanilla}
+                                        className="rounded-lg border border-rojo-200 bg-white px-3 py-2 text-sm font-semibold text-rojo-600 transition-colors duration-300 motion-reduce:transition-none hover:bg-rojo-50 disabled:opacity-50"
+                                      >
+                                        Eliminar
+                                      </button>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </motion.div>
                             ))
                           )}
                         </div>
@@ -1161,9 +1341,9 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                           )}
                         </div>
                       )}
-                    </div>
+                    </motion.div>
                   ) : (
-                    <div className="space-y-5">
+                    <motion.div key="configurar-ventanilla-detalle" className="space-y-5">
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-azul-100 bg-azul-50/70 p-4">
                         <div>
                           <p className="text-xs font-bold uppercase tracking-wide text-azul-700">Ventanilla seleccionada</p>
@@ -1264,8 +1444,9 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                           </button>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    </motion.div>
+                    )}
+                  </AnimatePresence>
                 </Modal>
               ) : null,
               document.body,
@@ -1717,15 +1898,23 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                       className="flex gap-4 overflow-x-auto scrollbar-hide"
                       style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', flex: 1 }}
                     >
-                  {modulos
+                  <AnimatePresence initial={false}>
+                    {modulos
                     .filter((m) => m.activo)
                     .map((m) => {
                       const turnosVentanilla = actuales.filter(
                         (t) => t.modulo_id === m.id
                       )
                       return (
-                        <div
+                        <motion.div
                           key={m.id}
+                          layout={!reducirMovimiento}
+                          initial={reducirMovimiento ? false : { opacity: 0, y: 14, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+                          transition={reducirMovimiento
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 380, damping: 32 }}
                           className="flex-shrink-0 rounded-xl border border-gris-200 bg-white p-5 shadow-md"
                           style={{ minWidth: '220px', width: 'min-content' }}
                         >
@@ -1734,22 +1923,55 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                               Ventanilla {m.codigo.replace(/[^0-9]/g, '')}
                             </span>
                           </div>
-                          {turnosVentanilla.length === 0 ? (
-                            <p className="py-4 text-center text-sm text-gris-400">
-                              Sin turnos
-                            </p>
-                          ) : (
-                            <div className="space-y-3">
-                              {turnosVentanilla.map((t) => (
-                                <div
-                                  key={t.turno_id}
-                                  className="rounded-lg border border-gris-100 bg-gris-50 p-3"
-                                >
+                          <AnimatePresence mode="wait" initial={false}>
+                            {turnosVentanilla.length === 0 ? (
+                              <motion.p
+                                key="sin-turnos"
+                                initial={reducirMovimiento ? false : { opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                                transition={reducirMovimiento ? { duration: 0 } : { duration: 0.2 }}
+                                className="py-4 text-center text-sm text-gris-400"
+                              >
+                                Sin turnos
+                              </motion.p>
+                            ) : (
+                              <motion.div
+                                key="turnos-activos"
+                                initial={reducirMovimiento ? false : { opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                                transition={reducirMovimiento ? { duration: 0 } : { duration: 0.2 }}
+                                className="space-y-3"
+                              >
+                                <AnimatePresence initial={false}>
+                                  {turnosVentanilla.map((t) => (
+                                  <motion.div
+                                    key={t.turno_id}
+                                    layout={!reducirMovimiento}
+                                    initial={reducirMovimiento ? false : { opacity: 0, y: 12, scale: 0.98 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+                                    transition={reducirMovimiento
+                                      ? { duration: 0 }
+                                      : { type: 'spring', stiffness: 420, damping: 34 }}
+                                    className="rounded-lg border border-gris-100 bg-gris-50 p-3"
+                                  >
                                   <div className="flex items-center gap-2">
                                     <span className="text-base font-bold text-navy-800">
                                       {t.codigo_turno}
                                     </span>
-                                    <ChipEstado estado={t.estado} />
+                                    <AnimatePresence mode="wait" initial={false}>
+                                      <motion.span
+                                        key={t.estado}
+                                        initial={reducirMovimiento ? false : { opacity: 0, y: 5 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -5 }}
+                                        transition={reducirMovimiento ? { duration: 0 } : { duration: 0.18 }}
+                                      >
+                                        <ChipEstado estado={t.estado} />
+                                      </motion.span>
+                                    </AnimatePresence>
                                   </div>
                                   <p className="mt-0.5 text-xs text-gris-600">
                                     {t.denominacion_tramite}
@@ -1808,7 +2030,7 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                                           }
                                           disabled={ocupado}
                                           className="boton-secundario px-2.5 py-1.5"
-                                          title="El ciudadano no se presentó. Podrá reponerse en ventanilla."
+                                          title="El ciudadano no se presentó. El turno queda omitido y no se repone."
                                           aria-label={`Omitir el turno ${t.codigo_turno}`}
                                         >
                                           <span
@@ -1898,13 +2120,16 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
                                       </>
                                     )}
                                   </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                                  </motion.div>
+                                  ))}
+                                </AnimatePresence>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </motion.div>
                       )
                     })}
+                  </AnimatePresence>
                     </div>
                     <button
                       type="button"
@@ -2480,8 +2705,8 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
               <li>No se podrán emitir más turnos hoy.</li>
             </ul>
             <p className="text-xs text-gris-500">
-              Los ciudadanos afectados verán que su turno no fue atendido y podrán
-              reponerse en ventanilla.
+              Los ciudadanos afectados verán que su turno no fue atendido. Si desean
+              otro turno, deberán pedirlo de nuevo.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -2588,8 +2813,8 @@ const [minutosAviso, setMinutosAviso] = useState<number[]>([])
             <p className="text-sm text-gris-700">
               {modalMotivo.accion === 'omitir'
                 ? 'El ciudadano NO se presentó. Su turno queda como omitido y el ve: ' +
-                  'Su turno no fue atendido. Acuda a ventanilla para reposición. ' +
-                  'Podra reponerlo desde Historial.'
+                  'Su turno no fue atendido. Si desea otro turno, acuda a ventanilla. ' +
+                  'No se repone: el lugar perdido no se recupera.'
                 : 'Se CANCELA la solicitud. El ciudadano ve: ' +
                   'Su turno fue cancelado. Esta accion no se puede reponer.'}
             </p>

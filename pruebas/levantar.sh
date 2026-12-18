@@ -28,6 +28,8 @@ BASE="${1:-situr_app}"
 PUERTO_PROXY="${2:-54321}"
 PUERTO_PGRST="${PGRST_PORT:-3000}"
 PGRST_BIN="${PGRST_BIN:-/tmp/opencode/postgrest}"
+LOG_DIR="${SITUR_LOG_DIR:-/tmp/opencode}"
+mkdir -p "$LOG_DIR"
 
 rojo() { printf '\033[31m%s\033[0m\n' "$1"; }
 verde() { printf '\033[32m%s\033[0m\n' "$1"; }
@@ -41,16 +43,20 @@ echo "==> Parando los procesos de una corrida anterior"
 # queda en marcha se llama `postgrest`, no `postgrest-local.sh`, y su
 # configuración es un archivo temporal SIN extensión. Hay que cazarlo por la
 # ruta del binario, o el PostgREST viejo sigue sirviendo OTRA base.
-PATRONES=("arnes-local.mjs" "postgrest-local.sh" "$PGRST_BIN")
-for patron in "${PATRONES[@]}"; do
-  for pid in $(pgrep -f "$patron" 2>/dev/null); do
-    cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || echo "")
-    case "$cmd" in
-      node*|*postgrest*) kill -9 "$pid" 2>/dev/null || true ;;
-    esac
+if [ "${SITUR_NO_KILL:-0}" = "1" ]; then
+  echo "   limpieza automática desactivada; no se terminarán procesos existentes"
+else
+  PATRONES=("arnes-local.mjs" "postgrest-local.sh" "$PGRST_BIN")
+  for patron in "${PATRONES[@]}"; do
+    for pid in $(pgrep -f "$patron" 2>/dev/null); do
+      cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || echo "")
+      case "$cmd" in
+        node*|*postgrest*) kill -9 "$pid" 2>/dev/null || true ;;
+      esac
+    done
   done
-done
-sleep 1
+  sleep 1
+fi
 
 # Si los puertos siguen ocupados, hay algo que no es nuestro: seguir sería
 # acabar probando contra la base equivocada.
@@ -74,12 +80,20 @@ fi
 # --- 1) Base de datos ------------------------------------------------------
 echo "==> Preparando la base '$BASE'"
 if psql -X -q -d postgres -c "SELECT 1" >/dev/null 2>&1; then
-  psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $BASE;" >/dev/null 2>&1 || true
-  psql -X -q -d postgres -c "CREATE DATABASE $BASE;" >/dev/null 2>&1 || true
-  if [ -d "$MIG" ]; then
+  if [ "${SITUR_TUTORIAL_SOLO_APP:-0}" = "1" ]; then
+    bash "$DIR/reiniciar-base.sh" "$BASE" >/dev/null || {
+      rojo "   no se pudo preparar la base aislada con las migraciones de app"
+      exit 1
+    }
+    verde "   migrada con las migraciones de este repositorio"
+  elif [ -d "$MIG" ]; then
+    psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $BASE;" >/dev/null 2>&1 || true
+    psql -X -q -d postgres -c "CREATE DATABASE $BASE;" >/dev/null 2>&1 || true
     # Proyecto completo: se usa la carpeta hermana, que además trae la suite.
     bash "$MIG/aplicar.sh" "$BASE" >/dev/null 2>&1 && verde "   migrada" || rojo "   la migración falló"
   else
+    psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $BASE;" >/dev/null 2>&1 || true
+    psql -X -q -d postgres -c "CREATE DATABASE $BASE;" >/dev/null 2>&1 || true
     # Solo este repositorio: se aplican las migraciones que trae, en orden,
     # con los stubs de `pruebas/00_stubs.sql` delante (los roles `anon` y
     # `authenticated` y el esquema `auth`, que en Supabase ya existen).
@@ -106,7 +120,7 @@ fi
 
 # --- 2) PostgREST ----------------------------------------------------------
 echo "==> PostgREST en :$PUERTO_PGRST"
-"$DIR/postgrest-local.sh" "$PGUSER@127.0.0.1:5432/$BASE" >/tmp/opencode/postgrest.log 2>&1 &
+"$DIR/postgrest-local.sh" "$PGUSER@127.0.0.1:5432/$BASE" >"$LOG_DIR/postgrest.log" 2>&1 &
 PGRST_PID=$!
 
 # PostgREST guarda en memoria el esquema de la base y **no lo vuelve a leer
@@ -121,7 +135,7 @@ done
 
 # --- 3) Arnés (auth + proxy) ----------------------------------------------
 echo "==> Arnés de auth y proxy en :$PUERTO_PROXY"
-node "$DIR/arnes-local.mjs" "postgresql://$PGUSER@127.0.0.1:5432/$BASE" "$PUERTO_PROXY" >/tmp/opencode/arnes.log 2>&1 &
+node "$DIR/arnes-local.mjs" "postgresql://$PGUSER@127.0.0.1:5432/$BASE" "$PUERTO_PROXY" >"$LOG_DIR/arnes.log" 2>&1 &
 ARNES_PID=$!
 
 # --- 4) Esperar a que estén los dos ---------------------------------------
@@ -136,13 +150,13 @@ done
 
 if [ "$listo" -ne 1 ]; then
   rojo "El stack no arrancó. Logs:"
-  echo "--- postgrest ---"; tail -15 /tmp/opencode/postgrest.log
-  echo "--- arnés ---";    tail -15 /tmp/opencode/arnes.log
+  echo "--- postgrest ---"; tail -15 "$LOG_DIR/postgrest.log"
+  echo "--- arnés ---";    tail -15 "$LOG_DIR/arnes.log"
   exit 1
 fi
 
-ANON_KEY=$(grep ANON_KEY /tmp/opencode/arnes.log 2>/dev/null | cut -d= -f2)
-SERVICE_ROLE=$(grep SERVICE_ROLE_KEY /tmp/opencode/arnes.log 2>/dev/null | cut -d= -f2)
+ANON_KEY=$(grep ANON_KEY "$LOG_DIR/arnes.log" 2>/dev/null | cut -d= -f2)
+SERVICE_ROLE=$(grep SERVICE_ROLE_KEY "$LOG_DIR/arnes.log" 2>/dev/null | cut -d= -f2)
 if [ -z "$ANON_KEY" ] || [ -z "$SERVICE_ROLE" ]; then
   rojo "El arnés no arrancó. Log:"
   tail -20 /tmp/opencode/arnes.log
@@ -165,6 +179,7 @@ echo "  API       : http://$ANFITRION:$PUERTO_PROXY"
 # Se escribe el `.env.local` con las variables PUBLICAS. Lo que el navegador
 # no puede ver (la service_role, el VAPID privado, el CRON_SECRET) NO se
 # copia: el servidor los toma de `secretos.env`.
+if [ "${SITUR_NO_ENV_FILE:-0}" != "1" ]; then
 cat > "$APP/.env.local" <<EOF
 # Generado por pruebas/levantar.sh — apunta al arnés local.
 #
@@ -193,6 +208,10 @@ fi
 
 echo "  .env.local escrito con la ANON_KEY del arnés"
 echo
+else
+  echo "  .env.local existente conservado; no se leyó ni sobrescribió"
+  echo
+fi
 echo "Ya puedes arrancar la aplicación en otra terminal:"
 echo
 echo "    cd '$APP' && npm run dev"

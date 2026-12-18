@@ -9,3 +9,11 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+interface Window {
+  __SITUR_CONFIG__?: {
+    supabaseUrl?: string
+    supabaseAnonKey?: string
+    vapidPublicKey?: string
+  }
+}

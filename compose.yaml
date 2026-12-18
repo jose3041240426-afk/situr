@@ -1,0 +1,22 @@
+services:
+  situr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: situr:1.5.0
+    env_file:
+      - ./secretos.env
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      SITUR_TRUST_PROXY: "${SITUR_TRUST_PROXY:-0}"
+    ports:
+      - "${SITUR_PORT:-8080}:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

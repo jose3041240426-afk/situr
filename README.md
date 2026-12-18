@@ -8,18 +8,18 @@
 ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/despliegue-Vercel-000000?logo=vercel&logoColor=white)
 ![Accesibilidad](https://img.shields.io/badge/accesibilidad-0%20hallazgos%20en%207%20pantallas-2ea44f)
-![Tutorial](https://img.shields.io/badge/tutorial-32%20pasos%20con%20capturas-1f6feb)
+![Manual](https://img.shields.io/badge/manual-38%20capturas%20actuales-1f6feb)
 
 Aplicación del **DRS v1.9** (documento de requisitos). React 19 + TypeScript
 sobre Vercel, con Supabase (PostgreSQL) como autoridad de los turnos: la base
 decide, el navegador solo pide.
 
 > **Qué es este repositorio**: **la aplicación**. El DRS, las migraciones en
-> SQL plano, la suite de 151 aserciones y el tutorial con capturas viven en
-> el proyecto completo, en las carpetas hermanas `migracion/`, `tutorial/` y
-> en la raíz. Lo que sí está aquí es todo lo que hace falta para
-> **desplegar**: el código, las **20 migraciones** en el formato de la CLI de
-> Supabase (`supabase/migrations/`), la semilla y los scripts de instalación.
+> SQL plano y la suite de 151 aserciones viven en el proyecto completo, en
+> las carpetas hermanas `migracion/` y en la raíz. Este repositorio contiene
+> el manual actualizado (`docs/manual-usuario.md` y PDF), sus capturas
+> actuales y todo lo necesario para **desplegar**: código, migraciones
+> versionadas en `supabase/migrations/`, semilla y scripts de instalación.
 
 | | |
 |---|---|
@@ -92,10 +92,11 @@ Los seis estados de un turno: `WAITING` → `CALLED` → `SERVING` →
 
 ## 3. Instalación
 
-Hay dos caminos, y los dos terminan con **el sistema operando**:
+Hay dos formas de operar, y ambas terminan con **el sistema en operación**:
 
-- **[3.1](#31--contra-supabase-la-instalación-real)** — Supabase + Vercel. Es
-  la instalación de verdad, la que se despliega.
+- **[3.1](#31--contra-supabase-la-instalación-real)** — Supabase + Vercel.
+  También puedes servir la aplicación en Docker con el mismo Supabase y las
+  instrucciones de [`docs/manual-usuario.md`](docs/manual-usuario.md).
 - **[3.2](#32--en-local-sin-internet)** — un PostgreSQL local y el arnés de
   `pruebas/`. Para trabajar sin conexión y sin gastar nada.
 
@@ -128,8 +129,8 @@ npm install
 #### Paso 2 · Crear el proyecto en Supabase
 
 En <https://supabase.com/dashboard> → **New project**. Ponle nombre y una
-contraseña de base de datos (esa no se usa más adelante: la base ya trae la
-suya).
+contraseña robusta para la base. Se necesita para aplicar migraciones y la
+semilla; se conserva en `secretos-bd.env`, fuera del repositorio.
 
 Cuando termine, abre **Project Settings → API** y anota tres cosas:
 
@@ -198,13 +199,15 @@ Hay un script que hace los tres pasos de una vez —enlazar, migrar y
 sembrar— y al final comprueba que la base responde:
 
 ```bash
-scripts/conectar-supabase.sh --proyecto=<ref>   --db-url="postgres://postgres:<clave>@db.<ref>.supabase.co:5432/postgres"
+scripts/conectar-supabase.sh --proyecto=<ref>
 ```
 
-Aplica las **20 migraciones** de `supabase/migrations/` en orden (12 tablas,
-5 ENUM, 6 vistas, las RPC, la RLS y los permisos) y después
-`supabase/seed.sql` con los catálogos y la configuración. Las dos cosas son
-idempotentes: se puede repetir sin miedo.
+El script lee `../secretos-bd.env`, usa `PGPASSWORD` sin poner la contraseña
+en la URL ni en los argumentos del proceso, y aplica las migraciones
+versionadas de `supabase/migrations/` en orden. Con `psql` disponible aplica
+después `supabase/seed.sql` con los catálogos y la configuración. Si la CLI
+no dispone de una conexión SQL para la semilla, el script lo indica para que
+se aplique desde el SQL Editor o con `psql`.
 
 Si prefieres hacerlo a mano, es exactamente esto:
 
@@ -256,7 +259,8 @@ scripts/desplegar.sh --proyecto=<ref>
 ```
 
 El script migra la base, pasa las variables de entorno a Vercel (las
-sensibles con `--sensitive`) y despliega. Pasa **once** variables:
+configuradas como sensibles con `--sensitive`) y despliega. Pasa **12** si se
+configura Upstash (**10** sin los dos valores opcionales de Upstash):
 
 | A Vercel | Sensible | De dónde sale |
 |---|---|---|
@@ -266,7 +270,9 @@ sensibles con `--sensitive`) y despliega. Pasa **once** variables:
 | `SUPABASE_URL` | sí | `secretos.env` |
 | `SUPABASE_ANON_KEY` | sí | `secretos.env` |
 | `SUPABASE_SERVICE_ROLE_KEY` | sí | `secretos.env` |
+| `VAPID_PUBLIC_KEY` | sí (valor público, guardado en el servidor) | `secretos.env` |
 | `VAPID_PRIVATE_KEY` | sí | `secretos.env` |
+| `VAPID_SUBJECT` | no | `secretos.env` |
 | `CRON_SECRET` | sí | `secretos.env` |
 | `UPSTASH_REDIS_REST_URL` | sí | `secretos.env` (puede ir vacío) |
 | `UPSTASH_REDIS_REST_TOKEN` | sí | `secretos.env` (puede ir vacío) |
@@ -450,7 +456,7 @@ Las claves VAPID se generan una vez con `scripts/generar-secretos.mjs`.
 | `scripts/generar-secretos.mjs` | Crea `secretos.env` con VAPID, `CRON_SECRET` y la contraseña del administrador (permisos 600) |
 | `scripts/enlace-local.mjs` | Pasa a `.env.local` **solo** las variables públicas |
 | `scripts/arrancar.mjs` | Crea el administrador en Supabase Auth y lo enlaza con `usuarios.auth_uid`; comprueba que el sistema responde |
-| `scripts/conectar-supabase.sh` | **Base de datos**: enlaza el proyecto, aplica las 20 migraciones, siembra los catálogos y comprueba que responde |
+| `scripts/conectar-supabase.sh` | **Base de datos**: enlaza el proyecto, aplica las migraciones versionadas, siembra los catálogos y comprueba que responde |
 | `scripts/subir-vercel.sh` | **Aplicación**: pasa las variables de `secretos.env` a Vercel y despliega |
 | `scripts/psql-supabase.sh` | Sesión SQL contra el proyecto de Supabase (o una consulta con `-c`) |
 | `scripts/desplegar.sh` | Los dos anteriores, en orden |
@@ -636,15 +642,13 @@ el historial y en la auditoría, con el operador, la hora y el motivo. Esa
 traza es **inmutable**: ni el propio administrador puede editarla.
 
 **8 · Omitir o cancelar (cuando toca).** Si el ciudadano no aparece, se
-**omite**: el turno sale de la cola y hay que **reponerlo** (paso 9). Si el
-turno se emitió por error (trámite equivocado), se **cancela**. Las dos
-piden un motivo, y quedan en la traza.
+**omite**: el turno sale de la cola y **no se repone** (quien perdió su lugar
+no vuelve al frente de la fila). Si el turno se emitió por error (trámite
+equivocado), se **cancela**. Las dos piden un motivo, y quedan en la traza. El
+turno omitido o cancelado queda en «Historial» con su motivo; para atenderse
+hay que pedir un turno nuevo.
 
-**9 · Reponer un turno omitido.** En «Historial» está la acción de reponer.
-Sale un **turno nuevo** con su propio QR, que se le da al ciudadano. El
-anterior queda como *omitido*, con su motivo a la vista.
-
-**10 · Cerrar el periodo.** «Cerrar periodo» pide confirmación y dice
+**9 · Cerrar el periodo.** «Cerrar periodo» pide confirmación y dice
 exactamente cuántos turnos se van a perder. Los que queden en espera pasan a
 *omitidos*.
 
@@ -818,11 +822,21 @@ propio JWT y `pg_cron` con `SITUR_PUSH_TOKEN`.
 
 ## 8. Despliegue en Vercel
 
+La guía completa de pantallas, operación, Supabase, Vercel y la imagen Docker
+está en [`docs/manual-usuario.pdf`](docs/manual-usuario.pdf); su fuente
+editable y las capturas están en [`docs/manual-usuario.md`](docs/manual-usuario.md)
+y [`docs/capturas/manual/`](docs/capturas/manual/).
+
+La imagen reproducible se construye con `docker compose up --build -d` desde
+la raíz del repositorio. Antes de usarla, prepara `secretos.env` con el
+Supabase de la institución; el contenedor solo sirve la aplicación y sus API,
+no crea ni comparte la base. `bash pruebas/docker-runtime.sh` ejecuta la
+compilación y verifica la imagen con valores ficticios.
+
 **En producción:** <https://situr.vercel.app>
 
 ```bash
-scripts/desplegar.sh --proyecto=<ref> \
-  --db-url="postgres://postgres:<clave>@db.<ref>.supabase.co:5432/postgres"
+scripts/desplegar.sh --proyecto=<ref>
 ```
 
 Eso encadena los dos pasos: **`conectar-supabase.sh`** (migraciones y
@@ -830,9 +844,13 @@ semilla) y **`subir-vercel.sh`** (variables de entorno y despliegue). Si
 quieres hacerlos por separado:
 
 ```bash
-scripts/conectar-supabase.sh --proyecto=<ref> --db-url=...   # solo la base
+scripts/conectar-supabase.sh --proyecto=<ref>   # solo la base
 scripts/subir-vercel.sh                                      # solo Vercel
 ```
+
+La referencia del proyecto y la contraseña de base se leen de
+`../secretos-bd.env`; no pongas una contraseña dentro de `--db-url` ni en la
+línea de comandos.
 
 `subir-vercel.sh` comprueba la sesión (`vercel login`), enlaza el proyecto la
 primera vez y sube las variables de `secretos.env`: las públicas sin marcar y
@@ -902,16 +920,22 @@ el desbordamiento horizontal a 320/768/1024/1440 px, el contraste calculado
 tras la cascada completa, y que la pantalla pública **muestre** las llamadas
 y que el aviso push **lleve al turno** del ciudadano.
 
-El tutorial con capturas (**32 pasos**, PDF de 19 páginas) se regenera con:
+El manual incluye **38 capturas actuales** de la aplicación. Para regenerarlas
+con una base y puertos temporales aislados y, después, reconstruir el PDF:
 
 ```bash
-pruebas/tutorial.sh           # base limpia + recorrido + TUTORIAL.pdf
+pruebas/tutorial.sh
+node pruebas/tutorial-pdf.mjs
 ```
 
-El recorrido se hace contra el **build de producción** servido con
-`vite preview`, no contra el servidor de desarrollo, y cada paso comprueba el
-texto que debe verse antes de fotografiar: si la interfaz cambia, el tutorial
-falla en ese paso en vez de sacar una captura que ya no cuenta lo que dice.
+El recorrido usa una base nueva con prefijo `situr_tutorial_`, no termina
+procesos preexistentes y no lee ni sobrescribe `.env.local`. Compila la app en
+un directorio temporal servido por `vite preview`; antes de fotografiar cada
+pantalla comprueba el texto esperado y oculta los QR y las claves de prueba.
+Al terminar detiene solamente los procesos que inició y elimina su base
+temporal. Las capturas publicadas quedan en `docs/capturas/manual/`.
+Para generar el PDF también se requiere Chromium y `qpdf` en `PATH`; `qpdf`
+añade autor/asunto al diccionario de metadata sin eliminar el etiquetado.
 
 ### Arnés local (opcional)
 
@@ -934,7 +958,7 @@ pruebas/levantar.sh situr_app   # migra la base, levanta PostgREST, auth y proxy
   en Supabase Vault, que es donde lo lee `pg_cron`.
 - **La suite de 151 aserciones y `verificar-todo.sh`**: están en la carpeta
   hermana `migracion/` del proyecto completo.
-- **El DRS, el tutorial y el volcado**: igual, en el proyecto completo.
+- **El DRS, el tutorial histórico y el volcado**: siguen en el proyecto completo. El manual actualizado de esta versión está en `docs/manual-usuario.md` y `docs/manual-usuario.pdf`.
 - **La instalación en Supabase**: sigue pendiente de decidir de quién es la
   cuenta (`CONSULTA-14_CUENTA.txt` en el proyecto completo). Nada del código
   está atado a esa decisión.
