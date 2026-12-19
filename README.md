@@ -25,8 +25,8 @@ decide, el navegador solo pide.
 |---|---|
 | ![Consola del operador](docs/capturas/consola.png) | ![Portal del ciudadano](docs/capturas/portal.png) |
 | **Consola del operador**: emitir, llamar, atender y cerrar la jornada | **Portal del ciudadano**: su turno con el QR, sin cuenta y sin datos |
-| ![El papel ya tiene dueño](docs/capturas/papel.png) | ![Pantalla de la sala](docs/capturas/pantalla.png) |
-| **El papel entregado** se marca en la cola y la fila se ilumina | **Pantalla de la sala** (opcional): las últimas llamadas |
+| ![El papel ya tiene dueño](docs/capturas/papel.png) |
+| **El papel entregado** se marca en la cola y la fila se ilumina |
 
 ---
 
